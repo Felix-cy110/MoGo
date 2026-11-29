@@ -4,8 +4,19 @@
 #include "mogo/mogo_agent/domain/models.hpp"
 
 #include <string>
+#include <utility>
 
 namespace mogo::contracts::mogo_agent {
+
+inline const char* messageRole(::mogo::mogo_agent::AgentMessageRole role) {
+    switch (role) {
+        case ::mogo::mogo_agent::AgentMessageRole::user:
+            return "user";
+        case ::mogo::mogo_agent::AgentMessageRole::assistant:
+            return "assistant";
+    }
+    return "user";
+}
 
 template <typename Json>
 std::string responseInput(const Json& body) {
@@ -29,10 +40,18 @@ Json settingsJson(const ::mogo::mogo_agent::AgentSettingsStatus& status) {
 }
 
 template <typename Json>
-Json responseJson(const ::mogo::mogo_agent::AgentResponse& response) {
+Json responseJson(const ::mogo::mogo_agent::AgentRunResult& result) {
+    auto provider_input = Json::array();
+    for (const auto& message : result.provider_input) {
+        provider_input.push_back({
+            {"role", messageRole(message.role)},
+            {"content", message.content},
+        });
+    }
     return {
-        {"id", response.id ? Json(*response.id) : Json(nullptr)},
-        {"text", response.text},
+        {"id", result.response.id ? Json(*result.response.id) : Json(nullptr)},
+        {"text", result.response.text},
+        {"providerInput", std::move(provider_input)},
     };
 }
 

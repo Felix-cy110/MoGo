@@ -39,4 +39,9 @@ struct AgentResponse {
     std::string text;
 };
 
+struct AgentRunResult {
+    AgentResponse response;
+    std::vector<AgentMessage> provider_input;
+};
+
 }  // namespace mogo::mogo_agent

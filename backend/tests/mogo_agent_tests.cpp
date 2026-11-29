@@ -115,8 +115,13 @@ void testSettingsPersistenceAndRequests() {
     JsonSettingsRepository reopened(file.path());
     check(reopened.load().api_key == "secret-key", "API key must survive repository reopening");
     AgentService reopened_service(provider, reopened);
-    const auto response = reopened_service.createResponse(" 你好 ");
-    check(response.id == "response-1" && response.text == "回答", "Responses output was not parsed");
+    const auto result = reopened_service.createResponse(" 你好 ");
+    check(result.response.id == "response-1" && result.response.text == "回答",
+          "Responses output was not parsed");
+    check(result.provider_input.size() == 1 &&
+              result.provider_input.front().role == AgentMessageRole::user &&
+              result.provider_input.front().content == "你好",
+          "Service response must expose the actual first Provider input");
     check(transport.request.url == "https://api.deepseek.com/responses", "Unexpected DeepSeek endpoint");
     check(transport.request.headers.at("Authorization") == "Bearer secret-key",
           "Persisted API key was not used");
@@ -134,9 +139,15 @@ void testSettingsPersistenceAndRequests() {
         .status = 200,
         .body = R"({"id":"response-2","output_text":"第二个回答"})",
     };
-    const auto second_response = reopened_service.createResponse("你是谁");
-    check(second_response.id == "response-2" && second_response.text == "第二个回答",
+    const auto second_result = reopened_service.createResponse("你是谁");
+    check(second_result.response.id == "response-2" &&
+              second_result.response.text == "第二个回答",
           "Second turn response was not parsed");
+    check(second_result.provider_input.size() == 3 &&
+              second_result.provider_input.at(0).content == "你好" &&
+              second_result.provider_input.at(1).content == "回答" &&
+              second_result.provider_input.at(2).content == "你是谁",
+          "Service response must expose the complete second Provider input");
     check(nlohmann::json::parse(transport.request.body).at("input") ==
               nlohmann::json::array({
                   {{"role", "user"}, {"content", "你好"}},
@@ -167,7 +178,7 @@ void testProviderErrors() {
     transport.response = {.status = 200, .body = R"({"output":[]})"};
     expectError("MOGO_AGENT_EMPTY_RESPONSE", [&] { service.createResponse("test"); });
     transport.response.body = R"({"output":[{"content":[{"type":"output_text","text":"第一段"},{"type":"ignored","text":"忽略"},{"type":"output_text","text":"第二段"}]}]})";
-    check(service.createResponse("test").text == "第一段\n\n第二段",
+    check(service.createResponse("test").response.text == "第一段\n\n第二段",
           "Nested output text was not joined");
     transport.fail = true;
     expectError("MOGO_AGENT_NETWORK_FAILED", [&] { service.createResponse("test"); });
@@ -255,7 +266,7 @@ void testConversationTurnLimit() {
     service.createResponse("question-1");
     service.createResponse("question-2");
     service.createResponse("question-3");
-    service.createResponse("question-4");
+    const auto fourth_result = service.createResponse("question-4");
 
     const auto& input = provider.requests.at(3).input;
     check(input.size() == 5, "Fourth request must contain two retained turns and current input");
@@ -266,6 +277,10 @@ void testConversationTurnLimit() {
     check(input.at(2).content == "question-3" && input.at(3).content == "answer-3" &&
               input.at(4).content == "question-4",
           "Retained turns were not replayed in chronological order");
+    check(fourth_result.provider_input.size() == input.size() &&
+              fourth_result.provider_input.front().content == input.front().content &&
+              fourth_result.provider_input.back().content == input.back().content,
+          "Provider log input must match the FIFO-truncated Provider request");
 }
 
 void testConversationTokenLimit() {
@@ -281,13 +296,17 @@ void testConversationTokenLimit() {
 
     service.createResponse("1111");
     service.createResponse("22");
-    service.createResponse("333");
+    const auto third_result = service.createResponse("333");
 
     const auto& input = provider.requests.at(2).input;
     check(input.size() == 3, "Token budget must evict one complete oldest turn");
     check(input.at(0).content == "22" && input.at(1).content == "answer-2" &&
               input.at(2).content == "333",
           "Token budget must preserve paired turns in chronological order");
+    check(third_result.provider_input.size() == input.size() &&
+              third_result.provider_input.front().content == "22" &&
+              third_result.provider_input.back().content == "333",
+          "Provider log input must match the token-truncated Provider request");
 
     RecordingProvider oversized_provider;
     AgentService oversized_service(oversized_provider, repository, estimator, {

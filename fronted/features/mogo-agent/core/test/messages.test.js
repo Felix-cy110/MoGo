@@ -27,7 +27,11 @@ test('sends Agent requests through the local backend contract', async () => {
         json: async () =>
           url.endsWith('/agent/settings')
             ? { apiKeyConfigured: true }
-            : { id: 'response-1', text: '回答' },
+            : {
+              id: 'response-1',
+              text: '回答',
+              providerInput: [{ role: 'user', content: '你好' }],
+            },
       };
     },
   });
@@ -39,6 +43,7 @@ test('sends Agent requests through the local backend contract', async () => {
   assert.deepEqual(await api.createResponse({ input: '你好' }), {
     id: 'response-1',
     text: '回答',
+    providerInput: [{ role: 'user', content: '你好' }],
   });
   assert.equal(calls[2][0], '/api/agent/responses');
   assert.deepEqual(JSON.parse(calls[2][1].body), { input: '你好' });

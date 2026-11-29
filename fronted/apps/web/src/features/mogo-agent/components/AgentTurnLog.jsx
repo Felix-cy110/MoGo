@@ -6,6 +6,12 @@ export function AgentTurnLog({ turns }) {
   const { t } = useTranslation();
   const scrollRef = useRef(null);
 
+  const roleLabel = role => (
+    role === 'assistant'
+      ? t('mogoAgentLogRoleAssistant')
+      : t('mogoAgentLogRoleUser')
+  );
+
   useEffect(() => {
     const container = scrollRef.current;
     if (container) container.scrollTop = container.scrollHeight;
@@ -32,8 +38,29 @@ export function AgentTurnLog({ turns }) {
                   <dt className="text-[11px] font-semibold uppercase text-slate-500 dark:text-slate-400">
                     {t('mogoAgentLogInput')}
                   </dt>
-                  <dd>
-                    <pre className="mt-1 whitespace-pre-wrap break-words font-mono text-xs leading-5 text-slate-800 dark:text-slate-200">{turn.input}</pre>
+                  <dd className="mt-2">
+                    {Array.isArray(turn.providerInput) ? (
+                      <ol className="space-y-3">
+                        {turn.providerInput.map((message, messageIndex) => (
+                          <li
+                            key={`${turn.id}-${messageIndex}`}
+                            className="border-l-2 border-slate-300 pl-3 dark:border-slate-700"
+                          >
+                            <div className="flex items-center gap-2 text-[11px] text-slate-500 dark:text-slate-400">
+                              <span>{messageIndex + 1}</span>
+                              <span className="font-semibold uppercase">{roleLabel(message.role)}</span>
+                            </div>
+                            <pre className="mt-1 whitespace-pre-wrap break-words font-mono text-xs leading-5 text-slate-800 dark:text-slate-200">{message.content}</pre>
+                          </li>
+                        ))}
+                      </ol>
+                    ) : (
+                      <span className="text-xs text-slate-500 dark:text-slate-400">
+                        {t(turn.status === 'error'
+                          ? 'mogoAgentLogInputUnavailable'
+                          : 'mogoAgentLogInputPending')}
+                      </span>
+                    )}
                   </dd>
                 </div>
                 <div>

@@ -15,7 +15,7 @@ public:
                  TokenEstimator& token_estimator, ConversationLimits limits = {});
     [[nodiscard]] AgentSettingsStatus getSettings();
     AgentSettingsStatus saveSettings(AgentSettings settings);
-    AgentResponse createResponse(std::string input);
+    AgentRunResult createResponse(std::string input);
 
 private:
     ModelProvider& provider_;

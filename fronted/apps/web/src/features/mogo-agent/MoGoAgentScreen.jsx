@@ -32,7 +32,13 @@ export function MoGoAgentScreen({ onBack, onOpenProfile, onOpenSettings, client 
     const turnId = crypto.randomUUID();
     setTurns(current => [
       ...current,
-      { id: turnId, input: content, output: null, status: 'pending' },
+      {
+        id: turnId,
+        input: content,
+        providerInput: null,
+        output: null,
+        status: 'pending',
+      },
     ]);
     setDraft('');
     setBusy(true);
@@ -40,7 +46,12 @@ export function MoGoAgentScreen({ onBack, onOpenProfile, onOpenSettings, client 
       const response = await client.createResponse({ input: content });
       setTurns(current => current.map(turn => (
         turn.id === turnId
-          ? { ...turn, output: response.text, status: 'complete' }
+          ? {
+            ...turn,
+            providerInput: response.providerInput,
+            output: response.text,
+            status: 'complete',
+          }
           : turn
       )));
     } catch (error) {
