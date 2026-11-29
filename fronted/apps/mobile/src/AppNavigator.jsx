@@ -22,6 +22,7 @@ import ProfileScreen from './screens/ProfileScreen';
 import SettingsScreen from './screens/SettingsScreen';
 import DataManagementScreen from './screens/settings/DataManagementScreen';
 import LeetCodeScreen from './screens/LeetCodeScreen';
+import MoGoAgentScreen from './screens/MoGoAgentScreen';
 import InvestmentManagementScreen from './screens/InvestmentManagementScreen';
 import InvestmentTargetScreen from './screens/investment-management/InvestmentTargetScreen';
 import ApplicationInvestmentMarketProvider from './platform/ApplicationInvestmentMarketProvider';
@@ -35,6 +36,7 @@ const titles = {
   settings: 'settings',
   dataManagement: 'dataManagement',
   leetcode: 'leetcodeInterviewTitle',
+  mogoAgent: 'mogoAgentTitle',
   investmentManagement: 'investmentManagementTitle',
   investmentTarget: 'investmentTargetDetail',
 };
@@ -140,6 +142,9 @@ export default function AppNavigator({ apis = nativeApis, marketClient }) {
       case 'leetcode':
         content = <LeetCodeScreen />;
         break;
+      case 'mogoAgent':
+        content = <MoGoAgentScreen />;
+        break;
       default:
         content = <HomeScreen features={features} navigate={navigate} />;
     }
@@ -210,7 +215,8 @@ export default function AppNavigator({ apis = nativeApis, marketClient }) {
           {(homeScreen ||
             financeScreen ||
             screen === 'investmentManagement' ||
-            screen === 'investmentTarget') && (
+            screen === 'investmentTarget' ||
+            screen === 'mogoAgent') && (
             <IconButton
               backgroundColor={
                 homeScreen ? toolboxPalette.controlBackground : undefined
