@@ -10,6 +10,9 @@ namespace mogo::mogo_agent {
 struct DeepSeekSettings {
     std::string endpoint{"https://api.deepseek.com/responses"};
     std::string model{"deepseek-flash"};
+    int timeout_seconds{660};
+    int max_attempts{3};
+    int retry_delay_milliseconds{300};
 };
 
 class DeepSeekResponsesProvider final : public ModelProvider {

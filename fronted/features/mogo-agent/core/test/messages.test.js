@@ -47,4 +47,12 @@ test('sends Agent requests through the local backend contract', async () => {
     mogoAgentErrorKey({ code: 'MOGO_AGENT_CONTEXT_TOO_LARGE' }),
     'mogoAgentContextTooLarge',
   );
+  assert.equal(
+    mogoAgentErrorKey({ code: 'MOGO_AGENT_RATE_LIMITED' }),
+    'mogoAgentRateLimited',
+  );
+  assert.equal(
+    mogoAgentErrorKey({ code: 'MOGO_AGENT_AUTH_FAILED' }),
+    'mogoAgentAuthFailed',
+  );
 });

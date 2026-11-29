@@ -6,6 +6,7 @@
 #include <nlohmann/json.hpp>
 
 #include <chrono>
+#include <deque>
 #include <filesystem>
 #include <fstream>
 #include <functional>
@@ -39,12 +40,20 @@ struct TemporarySettings final {
 class FakeHttpTransport final : public HttpTransport {
 public:
     HttpResponse response{.status = 200, .body = R"({"id":"response-1","output_text":"回答"})"};
+    std::deque<HttpResponse> responses;
     HttpRequest request;
     bool fail{};
+    int post_count{};
 
     HttpResponse post(const HttpRequest& value) override {
+        ++post_count;
         request = value;
         if (fail) throw std::runtime_error("network failed");
+        if (!responses.empty()) {
+            auto next = std::move(responses.front());
+            responses.pop_front();
+            return next;
+        }
         return response;
     }
 };
@@ -118,6 +127,23 @@ void testSettingsPersistenceAndRequests() {
                              })},
                              {"stream", false}},
           "Unexpected Responses request body");
+    check(transport.request.timeout_seconds == 660,
+          "DeepSeek requests must cover the provider keep-alive window");
+
+    transport.response = {
+        .status = 200,
+        .body = R"({"id":"response-2","output_text":"第二个回答"})",
+    };
+    const auto second_response = reopened_service.createResponse("你是谁");
+    check(second_response.id == "response-2" && second_response.text == "第二个回答",
+          "Second turn response was not parsed");
+    check(nlohmann::json::parse(transport.request.body).at("input") ==
+              nlohmann::json::array({
+                  {{"role", "user"}, {"content", "你好"}},
+                  {{"role", "assistant"}, {"content", "回答"}},
+                  {{"role", "user"}, {"content", "你是谁"}},
+              }),
+          "Second turn must replay the first input and output before the current input");
 
     service.saveSettings({.api_key = ""});
     check(repository.load().api_key.empty(), "Clearing the API key must persist");
@@ -137,14 +163,48 @@ void testProviderErrors() {
 
     expectError("MOGO_AGENT_INPUT_INVALID", [&] { service.createResponse("  "); });
     transport.response = {.status = 401, .body = R"({"error":"unauthorized"})"};
-    expectError("MOGO_AGENT_REQUEST_FAILED", [&] { service.createResponse("test"); });
+    expectError("MOGO_AGENT_AUTH_FAILED", [&] { service.createResponse("test"); });
     transport.response = {.status = 200, .body = R"({"output":[]})"};
     expectError("MOGO_AGENT_EMPTY_RESPONSE", [&] { service.createResponse("test"); });
     transport.response.body = R"({"output":[{"content":[{"type":"output_text","text":"第一段"},{"type":"ignored","text":"忽略"},{"type":"output_text","text":"第二段"}]}]})";
     check(service.createResponse("test").text == "第一段\n\n第二段",
           "Nested output text was not joined");
     transport.fail = true;
-    expectError("MOGO_AGENT_REQUEST_FAILED", [&] { service.createResponse("test"); });
+    expectError("MOGO_AGENT_NETWORK_FAILED", [&] { service.createResponse("test"); });
+}
+
+void testTransientProviderRetries() {
+    FakeHttpTransport transport;
+    transport.responses = {
+        {.status = 503, .body = R"({"error":"busy"})"},
+        {.status = 200, .body = R"({"id":"response-2","output_text":"恢复"})"},
+    };
+    DeepSeekResponsesProvider provider(transport, {
+        .max_attempts = 3,
+        .retry_delay_milliseconds = 0,
+    });
+    const ResponseRequest request{
+        .api_key = "key",
+        .input = {{.role = AgentMessageRole::user, .content = "test"}},
+    };
+
+    check(provider.createResponse(request).text == "恢复",
+          "A transient upstream failure must be retried");
+    check(transport.post_count == 2, "A recovered request must stop retrying immediately");
+
+    transport.post_count = 0;
+    transport.responses = {
+        {.status = 429, .body = R"({"error":"rate limited"})"},
+        {.status = 429, .body = R"({"error":"rate limited"})"},
+        {.status = 429, .body = R"({"error":"rate limited"})"},
+    };
+    expectError("MOGO_AGENT_RATE_LIMITED", [&] { (void)provider.createResponse(request); });
+    check(transport.post_count == 3, "Rate limiting must use the bounded retry count");
+
+    transport.post_count = 0;
+    transport.responses = {{.status = 401, .body = R"({"error":"unauthorized"})"}};
+    expectError("MOGO_AGENT_AUTH_FAILED", [&] { (void)provider.createResponse(request); });
+    check(transport.post_count == 1, "Authentication failures must not be retried");
 }
 
 void testCorruptAndFutureSettings() {
@@ -262,6 +322,7 @@ int main() {
     const std::vector<std::pair<std::string, std::function<void()>>> tests = {
         {"settings persistence and requests", testSettingsPersistenceAndRequests},
         {"provider errors", testProviderErrors},
+        {"transient provider retries", testTransientProviderRetries},
         {"corrupt and future settings", testCorruptAndFutureSettings},
         {"failed settings write", testFailedWrite},
         {"conversation turn limit", testConversationTurnLimit},

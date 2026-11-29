@@ -15,4 +15,6 @@ Provider 只处理请求/响应转换、SSE 事件归一化和供应商错误映
 
 Application service 会把保留的历史 Turn 和当前用户输入整理为有序消息；Provider 只负责转换为 Responses API 的 `input` 数组，不在适配器内维护会话状态。
 
+非流式请求允许 DeepSeek 通过空行保活并等待模型调度，因此 provider 的读取超时必须覆盖官方 10 分钟等待窗口。对于 `408`、`429`、`500`、`502`、`503` 和 `504`，provider 进行有限次数的短暂退避重试；鉴权、余额和请求格式错误不重试，并映射为稳定的业务错误码。
+
 DeepSeek Flash 的延迟工具加载使用客户端 `tool_search`。本地 runtime 读取 Skill 和 Tool 注册信息，并以 `tool_search_output` 返回工具定义；DeepSeek 服务端不访问本地文件。
