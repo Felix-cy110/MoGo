@@ -31,7 +31,7 @@ function FeatureIcon({ type, palette }) {
         { color: palette.iconText },
       ]}
     >
-      {type === 'finance' ? '¥' : 'LC'}
+      {type === 'finance' ? '¥' : type === 'agent' ? 'AI' : 'LC'}
     </Text>
   );
 }

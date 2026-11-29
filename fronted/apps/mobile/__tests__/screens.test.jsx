@@ -71,10 +71,11 @@ test.each([
 ])(
   'home, investment, profile, settings and analytics render in %s/%s',
   async (language, theme) => {
+    const navigate = jest.fn();
     await render(
       <HomeScreen
         features={['personal-finance', 'investment-management']}
-        navigate={jest.fn()}
+        navigate={navigate}
       />,
       language,
       theme,
@@ -92,12 +93,24 @@ test.each([
     expect(rows[2].props.description).toBe(
       i18n.t('investmentManagementFeatureDescription'),
     );
+    expect(rows[3].props.title).toBe(i18n.t('mogoAgentFeatureName'));
+    expect(rows[3].props.description).toBe(
+      i18n.t('mogoAgentFeatureDescription'),
+    );
     expect(rows.map(row => row.props.icon)).toEqual([
       'finance',
       'leetcode',
       'investment',
+      'agent',
     ]);
-    expect(rows.map(row => row.props.first)).toEqual([true, false, false]);
+    expect(rows.map(row => row.props.first)).toEqual([
+      true,
+      false,
+      false,
+      false,
+    ]);
+    await act(async () => rows[3].props.onPress());
+    expect(navigate).toHaveBeenCalledWith('mogoAgent');
     await act(async () => tree.unmount());
     await render(
       <InvestmentManagementScreen
@@ -424,6 +437,7 @@ test('navigation honors native capabilities and returns from investment settings
   ).toEqual([
     i18n.t('leetcodeInterviewFeatureName'),
     i18n.t('investmentManagementFeatureName'),
+    i18n.t('mogoAgentFeatureName'),
   ]);
   const IconButton = require('../src/components/IconButton').default;
   expect(

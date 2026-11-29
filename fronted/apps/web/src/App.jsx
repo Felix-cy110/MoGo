@@ -7,6 +7,7 @@ import { UserProfileScreen } from './features/user-profile/UserProfileScreen';
 import { SettingsScreen } from './features/settings/SettingsScreen';
 import { DataManagementScreen } from './features/settings/DataManagementScreen';
 import { LeetCodeInterviewScreen } from './features/leetcode-interview/LeetCodeInterviewScreen';
+import { MoGoAgentScreen } from './features/mogo-agent/MoGoAgentScreen';
 import { InvestmentManagementScreen } from './features/investment-management/InvestmentManagementScreen';
 import { InvestmentTargetScreen } from './features/investment-management/InvestmentTargetScreen';
 import { useColorTheme } from './hooks/useColorTheme';
@@ -19,6 +20,7 @@ const PROFILE_PATH = '/profile';
 const SETTINGS_PATH = '/settings';
 const DATA_MANAGEMENT_PATH = '/settings/data-management';
 const LEETCODE_INTERVIEW_PATH = '/leetcode-interview';
+const MOGO_AGENT_PATH = '/mogo-agent';
 const INVESTMENT_MANAGEMENT_PATH = '/investment-management';
 
 const resolveScreen = path => {
@@ -27,6 +29,7 @@ const resolveScreen = path => {
   if (path === DATA_MANAGEMENT_PATH) return 'dataManagement';
   if (path === SETTINGS_PATH) return 'settings';
   if (path === LEETCODE_INTERVIEW_PATH) return 'leetcodeInterview';
+  if (path === MOGO_AGENT_PATH) return 'mogoAgent';
   if (path === PROFILE_PATH) return 'profile';
   if (path === CATEGORY_MANAGEMENT_PATH) return 'categories';
   if (path === ANALYTICS_PATH) return 'analytics';
@@ -83,6 +86,9 @@ function App() {
   if (screen === 'leetcodeInterview') {
     return <LeetCodeInterviewScreen onBack={() => navigate(HOME_PATH)} onOpenProfile={openProfile} onOpenSettings={openSettings} />;
   }
+  if (screen === 'mogoAgent') {
+    return <MoGoAgentScreen onBack={() => navigate(HOME_PATH)} onOpenProfile={openProfile} onOpenSettings={openSettings} />;
+  }
   if (screen === 'analytics') {
     return <AnalyticsScreen onBack={() => navigate(FINANCE_PATH)} onOpenProfile={openProfile} onOpenSettings={openSettings} />;
   }
@@ -100,7 +106,7 @@ function App() {
       />
     );
   }
-  return <ToolboxHome onOpenFinance={() => navigate(FINANCE_PATH)} onOpenLeetCodeInterview={() => navigate(LEETCODE_INTERVIEW_PATH)} onOpenInvestmentManagement={() => navigate(INVESTMENT_MANAGEMENT_PATH)} onOpenProfile={openProfile} onOpenSettings={openSettings} />;
+  return <ToolboxHome onOpenFinance={() => navigate(FINANCE_PATH)} onOpenLeetCodeInterview={() => navigate(LEETCODE_INTERVIEW_PATH)} onOpenInvestmentManagement={() => navigate(INVESTMENT_MANAGEMENT_PATH)} onOpenMoGoAgent={() => navigate(MOGO_AGENT_PATH)} onOpenProfile={openProfile} onOpenSettings={openSettings} />;
 }
 
 export default App;
