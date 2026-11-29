@@ -13,7 +13,7 @@
 
 Provider 只处理请求/响应转换、SSE 事件归一化和供应商错误映射，不负责决定加载哪个 Skill，也不直接执行 Tool。
 
-每次成功调用同时返回原始请求 JSON Body 和 Provider JSON 输出，供 application 按调用顺序组成 `providerTurns` 调试轨迹。流式响应包含按顺序收集的完整语义事件数组。轨迹不得包含 Authorization Header 或 API Key，也不得用最终回答文本反向重建 Provider 事件。
+每次成功调用同时返回原始请求 JSON Body 和 Provider JSON 输出，供 application 按调用顺序组成 `providerTurns` 调试轨迹。流式响应日志只保留 `response.completed` 事件中的最终响应对象，不记录中间 SSE 事件或文本增量；如果流结束时没有完整响应对象，则按失败处理。轨迹不得包含 Authorization Header 或 API Key，也不得用最终回答文本反向重建 Provider 响应。
 
 流式模式只把 `response.output_text.delta` 作为用户可见文本增量；`response.completed` 提供最终完整响应。`response.incomplete`、`response.failed`、非法事件 JSON 和中途断线均按失败处理，不得将部分内容写入短期记忆。
 

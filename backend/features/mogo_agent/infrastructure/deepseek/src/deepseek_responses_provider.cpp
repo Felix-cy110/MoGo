@@ -173,7 +173,8 @@ ProviderCallResult DeepSeekResponsesProvider::createResponseStream(
         const auto http_request = makeRequest(request, settings_, true);
         std::string text;
         std::optional<std::string> id;
-        Json events = Json::array();
+        Json completed_response = Json::object();
+        bool has_completed_response = false;
         SseDecoder decoder([&](const SseEvent& event) {
             if (event.data == "[DONE]") return;
             const auto body = Json::parse(event.data, nullptr, false);
@@ -181,7 +182,6 @@ ProviderCallResult DeepSeekResponsesProvider::createResponseStream(
                 throw ApplicationError(502, "MOGO_AGENT_REQUEST_FAILED",
                                         "DeepSeek returned invalid streaming JSON");
             }
-            events.push_back(body);
             const auto event_type = body.value("type", "");
             if (event_type == "error" || event_type == "response.failed" ||
                 event_type == "response.incomplete") {
@@ -203,8 +203,11 @@ ProviderCallResult DeepSeekResponsesProvider::createResponseStream(
                 text += delta;
                 if (on_delta && !delta.empty()) on_delta(delta);
             }
-            if (event_type == "response.completed" && response->is_object()) {
-                const auto completed_text = outputText(*response);
+            if (event_type == "response.completed" && body.contains("response") &&
+                body.at("response").is_object()) {
+                completed_response = body.at("response");
+                has_completed_response = true;
+                const auto completed_text = outputText(completed_response);
                 if (!completed_text.empty()) text = completed_text;
             }
         });
@@ -237,12 +240,16 @@ ProviderCallResult DeepSeekResponsesProvider::createResponseStream(
             throw ApplicationError(502, "MOGO_AGENT_EMPTY_RESPONSE",
                                    "DeepSeek returned no output text");
         }
+        if (!has_completed_response) {
+            throw ApplicationError(502, "MOGO_AGENT_REQUEST_FAILED",
+                                   "DeepSeek returned no completed streaming response");
+        }
 
         return {
             .response = {.id = std::move(id), .text = std::move(text)},
             .turn = {
                 .request_json = http_request.body,
-                .response_json = events.dump(),
+                .response_json = completed_response.dump(),
             },
         };
     }
