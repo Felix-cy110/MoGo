@@ -1,7 +1,11 @@
 add_library(mogo_agent_domain INTERFACE)
 target_include_directories(mogo_agent_domain INTERFACE domain/include)
 
-add_library(mogo_agent_application application/src/agent_service.cpp)
+add_library(mogo_agent_application
+  application/src/agent_service.cpp
+  application/src/conversation_memory.cpp
+  application/src/token_estimator.cpp
+)
 target_include_directories(mogo_agent_application PUBLIC application/include)
 target_link_libraries(mogo_agent_application PUBLIC mogo_agent_domain mogo_core_shared)
 

@@ -72,16 +72,34 @@ int main() {
             check(transport_view->request.headers.at("Authorization") == "Bearer secret-key",
                   "Native Agent did not use saved authorization");
             check(Json::parse(transport_view->request.body) ==
-                      Json{{"model", "deepseek-flash"}, {"input", "你好"}, {"stream", false}},
+                      Json{{"model", "deepseek-flash"},
+                           {"input", Json::array({
+                               {{"role", "user"}, {"content", "你好"}},
+                           })},
+                           {"stream", false}},
                   "Native Agent request body mismatch");
+
+            check(execute(core, "agent.createResponse", {{"input", "再问"}}).at("ok") == true,
+                  "Second native Agent request failed");
+            check(Json::parse(transport_view->request.body).at("input") == Json::array({
+                      {{"role", "user"}, {"content", "你好"}},
+                      {{"role", "assistant"}, {"content", "后端回答"}},
+                      {{"role", "user"}, {"content", "再问"}},
+                  }),
+                  "Native Agent did not replay the previous complete turn");
         }
 
         auto reopened_transport = std::make_unique<FakeHttpTransport>();
+        auto* reopened_transport_view = reopened_transport.get();
         mogo::native::NativeCore reopened(directory.path, std::move(reopened_transport));
         check(execute(reopened, "agent.getSettings").at("data").at("apiKeyConfigured") == true,
               "NativeCore reopening must retain the API key");
         check(execute(reopened, "agent.createResponse", {{"input", "again"}}).at("ok") == true,
               "Reopened NativeCore must use the persisted API key");
+        check(Json::parse(reopened_transport_view->request.body).at("input") == Json::array({
+                  {{"role", "user"}, {"content", "again"}},
+              }),
+              "Short-term memory must not persist across NativeCore instances");
         execute(reopened, "agent.saveSettings", {{"apiKey", ""}});
         const auto invalid = execute(reopened, "agent.createResponse", {{"input", "test"}});
         check(invalid.at("ok") == false && invalid.at("code") == "MOGO_AGENT_API_KEY_REQUIRED",

@@ -17,6 +17,17 @@ void trim(std::string& value) {
 
 }  // namespace
 
+AgentService::AgentService(ModelProvider& provider, SettingsRepository& settings_repository)
+    : provider_(provider),
+      settings_repository_(settings_repository),
+      conversation_memory_(default_token_estimator_) {}
+
+AgentService::AgentService(ModelProvider& provider, SettingsRepository& settings_repository,
+                           TokenEstimator& token_estimator, ConversationLimits limits)
+    : provider_(provider),
+      settings_repository_(settings_repository),
+      conversation_memory_(token_estimator, limits) {}
+
 AgentSettingsStatus AgentService::getSettings() {
     auto settings = settings_repository_.load();
     trim(settings.api_key);
@@ -34,15 +45,24 @@ AgentSettingsStatus AgentService::saveSettings(AgentSettings settings) {
 
 AgentResponse AgentService::createResponse(std::string input) {
     trim(input);
+    if (input.empty() || input.size() > 100'000) {
+        throw core_shared::ApplicationError(400, "MOGO_AGENT_INPUT_INVALID", "Input is empty or too large");
+    }
     auto settings = settings_repository_.load();
     trim(settings.api_key);
     if (settings.api_key.empty()) {
         throw core_shared::ApplicationError(400, "MOGO_AGENT_API_KEY_REQUIRED", "API key is required");
     }
-    if (input.empty() || input.size() > 100'000) {
-        throw core_shared::ApplicationError(400, "MOGO_AGENT_INPUT_INVALID", "Input is empty or too large");
-    }
-    return provider_.createResponse({.api_key = std::move(settings.api_key), .input = std::move(input)});
+
+    // A single lock preserves turn ordering when HTTP requests arrive concurrently.
+    const std::scoped_lock lock(conversation_mutex_);
+    auto request_input = conversation_memory_.prepare(input);
+    const auto response = provider_.createResponse({
+        .api_key = std::move(settings.api_key),
+        .input = std::move(request_input),
+    });
+    conversation_memory_.record(std::move(input), response);
+    return response;
 }
 
 }  // namespace mogo::mogo_agent

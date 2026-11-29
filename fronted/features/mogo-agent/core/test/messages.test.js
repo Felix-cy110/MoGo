@@ -43,4 +43,8 @@ test('sends Agent requests through the local backend contract', async () => {
   assert.equal(calls[2][0], '/api/agent/responses');
   assert.deepEqual(JSON.parse(calls[2][1].body), { input: '你好' });
   assert.equal(mogoAgentErrorKey({ code: 'MOGO_AGENT_EMPTY_RESPONSE' }), 'mogoAgentEmptyResponse');
+  assert.equal(
+    mogoAgentErrorKey({ code: 'MOGO_AGENT_CONTEXT_TOO_LARGE' }),
+    'mogoAgentContextTooLarge',
+  );
 });

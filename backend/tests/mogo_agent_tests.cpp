@@ -49,6 +49,31 @@ public:
     }
 };
 
+class RecordingProvider final : public ModelProvider {
+public:
+    std::vector<ResponseRequest> requests;
+    bool fail_next{};
+
+    AgentResponse createResponse(const ResponseRequest& request) override {
+        requests.push_back(request);
+        if (fail_next) {
+            fail_next = false;
+            throw ApplicationError(502, "MOGO_AGENT_REQUEST_FAILED", "Simulated provider failure");
+        }
+        const auto number = std::to_string(requests.size());
+        return {.id = "response-" + number, .text = "answer-" + number};
+    }
+};
+
+class ExactTokenEstimator final : public TokenEstimator {
+public:
+    std::size_t estimate(std::span<const AgentMessage> messages) const override {
+        std::size_t result = 0;
+        for (const auto& message : messages) result += message.content.size();
+        return result;
+    }
+};
+
 void expectError(const char* code, const std::function<void()>& action) {
     try {
         action();
@@ -87,7 +112,11 @@ void testSettingsPersistenceAndRequests() {
     check(transport.request.headers.at("Authorization") == "Bearer secret-key",
           "Persisted API key was not used");
     check(nlohmann::json::parse(transport.request.body) ==
-              nlohmann::json{{"model", "deepseek-flash"}, {"input", "你好"}, {"stream", false}},
+              nlohmann::json{{"model", "deepseek-flash"},
+                             {"input", nlohmann::json::array({
+                                 {{"role", "user"}, {"content", "你好"}},
+                             })},
+                             {"stream", false}},
           "Unexpected Responses request body");
 
     service.saveSettings({.api_key = ""});
@@ -147,6 +176,86 @@ void testFailedWrite() {
     check(repository.load().api_key == "original", "Failed write must preserve the previous API key");
 }
 
+void testConversationTurnLimit() {
+    check(ConversationLimits{}.max_completed_turns == 50,
+          "Default conversation limit must retain at most 50 completed turns");
+    check(ConversationLimits{}.max_context_tokens == 500'000,
+          "Default conversation token budget must be 500,000");
+
+    TemporarySettings file;
+    JsonSettingsRepository repository(file.path());
+    repository.save({.api_key = "key"});
+    RecordingProvider provider;
+    ExactTokenEstimator estimator;
+    AgentService service(provider, repository, estimator, {
+        .max_completed_turns = 3,
+        .max_context_tokens = 10'000,
+    });
+
+    service.createResponse("question-1");
+    service.createResponse("question-2");
+    service.createResponse("question-3");
+    service.createResponse("question-4");
+
+    const auto& input = provider.requests.at(3).input;
+    check(input.size() == 5, "Fourth request must contain two retained turns and current input");
+    check(input.at(0).role == AgentMessageRole::user && input.at(0).content == "question-2",
+          "FIFO turn limit did not evict the oldest user message");
+    check(input.at(1).role == AgentMessageRole::assistant && input.at(1).content == "answer-2",
+          "FIFO turn limit did not retain the paired assistant response");
+    check(input.at(2).content == "question-3" && input.at(3).content == "answer-3" &&
+              input.at(4).content == "question-4",
+          "Retained turns were not replayed in chronological order");
+}
+
+void testConversationTokenLimit() {
+    TemporarySettings file;
+    JsonSettingsRepository repository(file.path());
+    repository.save({.api_key = "key"});
+    RecordingProvider provider;
+    ExactTokenEstimator estimator;
+    AgentService service(provider, repository, estimator, {
+        .max_completed_turns = 50,
+        .max_context_tokens = 15,
+    });
+
+    service.createResponse("1111");
+    service.createResponse("22");
+    service.createResponse("333");
+
+    const auto& input = provider.requests.at(2).input;
+    check(input.size() == 3, "Token budget must evict one complete oldest turn");
+    check(input.at(0).content == "22" && input.at(1).content == "answer-2" &&
+              input.at(2).content == "333",
+          "Token budget must preserve paired turns in chronological order");
+
+    RecordingProvider oversized_provider;
+    AgentService oversized_service(oversized_provider, repository, estimator, {
+        .max_completed_turns = 50,
+        .max_context_tokens = 3,
+    });
+    expectError("MOGO_AGENT_CONTEXT_TOO_LARGE",
+                [&] { oversized_service.createResponse("abc"); });
+    check(oversized_provider.requests.empty(),
+          "An oversized current turn must not be sent to the provider");
+}
+
+void testFailedRequestDoesNotCreateTurn() {
+    TemporarySettings file;
+    JsonSettingsRepository repository(file.path());
+    repository.save({.api_key = "key"});
+    RecordingProvider provider;
+    AgentService service(provider, repository);
+
+    provider.fail_next = true;
+    expectError("MOGO_AGENT_REQUEST_FAILED", [&] { service.createResponse("failed question"); });
+    service.createResponse("next question");
+
+    const auto& input = provider.requests.at(1).input;
+    check(input.size() == 1 && input.front().content == "next question",
+          "A failed request must not be committed as a completed turn");
+}
+
 }  // namespace
 
 int main() {
@@ -155,6 +264,9 @@ int main() {
         {"provider errors", testProviderErrors},
         {"corrupt and future settings", testCorruptAndFutureSettings},
         {"failed settings write", testFailedWrite},
+        {"conversation turn limit", testConversationTurnLimit},
+        {"conversation token limit", testConversationTokenLimit},
+        {"failed request is not remembered", testFailedRequestDoesNotCreateTurn},
     };
     int failures = 0;
     for (const auto& [name, test] : tests) {

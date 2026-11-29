@@ -1,6 +1,6 @@
 # DeepSeek Provider
 
-该适配器负责连接 DeepSeek 官方 Responses API。当前已实现一次用户输入对应一次非流式响应的最小请求闭环，后续再在此基础上接入 prompt assembler、会话回放和工具调用。
+该适配器负责连接 DeepSeek 官方 Responses API。当前已实现非流式响应与短期会话回放，后续再在此基础上接入 prompt assembler 和工具调用。
 
 ## 固定边界
 
@@ -12,5 +12,7 @@
 - Web 与 React Native 设置页通过同一 C++ service 读写应用私有目录中的专用 JSON；模型请求不携带 API Key，DeepSeek adapter 也不自行读写凭据文件
 
 Provider 只处理请求/响应转换、SSE 事件归一化和供应商错误映射，不负责决定加载哪个 Skill，也不直接执行 Tool。
+
+Application service 会把保留的历史 Turn 和当前用户输入整理为有序消息；Provider 只负责转换为 Responses API 的 `input` 数组，不在适配器内维护会话状态。
 
 DeepSeek Flash 的延迟工具加载使用客户端 `tool_search`。本地 runtime 读取 Skill 和 Tool 注册信息，并以 `tool_search_output` 返回工具定义；DeepSeek 服务端不访问本地文件。

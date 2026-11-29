@@ -19,6 +19,7 @@ export const mogoAgentMessages = Object.freeze({
     mogoAgentSettingsLoadFailed: '无法读取 API Key，请重试',
     mogoAgentSettingsSaveFailed: '无法保存 API Key，请重试',
     mogoAgentApiKeyRequired: '请先在设置中填写 API Key',
+    mogoAgentContextTooLarge: '当前输入超过上下文限制，请缩短后重试',
     mogoAgentRequestFailed: '请求失败，请检查 API Key 和网络连接',
     mogoAgentEmptyResponse: '模型没有返回可显示的内容',
   }),
@@ -42,6 +43,7 @@ export const mogoAgentMessages = Object.freeze({
     mogoAgentSettingsLoadFailed: 'Could not load the API Key. Please retry.',
     mogoAgentSettingsSaveFailed: 'Could not save the API Key. Please retry.',
     mogoAgentApiKeyRequired: 'Add your API Key in Settings first',
+    mogoAgentContextTooLarge: 'The current input exceeds the context limit. Shorten it and try again.',
     mogoAgentRequestFailed: 'Request failed. Check your API Key and network connection.',
     mogoAgentEmptyResponse: 'The model returned no displayable content.',
   }),
@@ -50,5 +52,6 @@ export const mogoAgentMessages = Object.freeze({
 export const mogoAgentErrorKey = error =>
   ({
     MOGO_AGENT_API_KEY_REQUIRED: 'mogoAgentApiKeyRequired',
+    MOGO_AGENT_CONTEXT_TOO_LARGE: 'mogoAgentContextTooLarge',
     MOGO_AGENT_EMPTY_RESPONSE: 'mogoAgentEmptyResponse',
   })[error?.code] || 'mogoAgentRequestFailed';

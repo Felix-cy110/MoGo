@@ -1,14 +1,18 @@
 #pragma once
 
+#include "mogo/mogo_agent/application/conversation_memory.hpp"
 #include "mogo/mogo_agent/application/model_provider.hpp"
 #include "mogo/mogo_agent/application/settings_repository.hpp"
+
+#include <mutex>
 
 namespace mogo::mogo_agent {
 
 class AgentService final {
 public:
-    AgentService(ModelProvider& provider, SettingsRepository& settings_repository)
-        : provider_(provider), settings_repository_(settings_repository) {}
+    AgentService(ModelProvider& provider, SettingsRepository& settings_repository);
+    AgentService(ModelProvider& provider, SettingsRepository& settings_repository,
+                 TokenEstimator& token_estimator, ConversationLimits limits = {});
     [[nodiscard]] AgentSettingsStatus getSettings();
     AgentSettingsStatus saveSettings(AgentSettings settings);
     AgentResponse createResponse(std::string input);
@@ -16,6 +20,9 @@ public:
 private:
     ModelProvider& provider_;
     SettingsRepository& settings_repository_;
+    ConservativeTokenEstimator default_token_estimator_;
+    ConversationMemory conversation_memory_;
+    std::mutex conversation_mutex_;
 };
 
 }  // namespace mogo::mogo_agent
