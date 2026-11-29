@@ -34,3 +34,9 @@ export const mogoAgentMessages = Object.freeze({
     mogoAgentEmptyResponse: 'The model returned no displayable content.',
   }),
 });
+
+export const mogoAgentErrorKey = error =>
+  ({
+    MOGO_AGENT_API_KEY_REQUIRED: 'mogoAgentApiKeyRequired',
+    MOGO_AGENT_EMPTY_RESPONSE: 'mogoAgentEmptyResponse',
+  })[error?.code] || 'mogoAgentRequestFailed';

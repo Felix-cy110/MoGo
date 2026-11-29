@@ -2,13 +2,13 @@ import React, { useEffect, useState } from 'react';
 import { ArrowLeft, ArrowUp, LoaderCircle } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import {
-  createDeepSeekResponsesClient,
+  createMoGoAgentApi,
   mogoAgentErrorKey,
-} from '@mogo/mogo-agent-runtime';
+} from '@mogo/mogo-agent-core';
 import { AppControls } from '../../components/AppControls';
 import { NoticeDialog } from '../../components/NoticeDialog';
 
-const mogoAgentClient = createDeepSeekResponsesClient();
+const mogoAgentClient = createMoGoAgentApi({ baseUrl: '/api' });
 
 export function MoGoAgentScreen({ apiKey, onBack, onOpenProfile, onOpenSettings, client = mogoAgentClient }) {
   const { t, i18n } = useTranslation();

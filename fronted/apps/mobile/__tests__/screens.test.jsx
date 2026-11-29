@@ -75,7 +75,11 @@ test.each([
     const navigate = jest.fn();
     await render(
       <HomeScreen
-        features={['personal-finance', 'investment-management']}
+        features={[
+          'personal-finance',
+          'investment-management',
+          'mogo-agent',
+        ]}
         navigate={navigate}
       />,
       language,
@@ -507,7 +511,9 @@ test('navigation honors native capabilities and returns from investment settings
   await render(
     <AppNavigator
       apis={{
-        capabilities: async () => ({ features: ['investment-management'] }),
+        capabilities: async () => ({
+          features: ['investment-management', 'mogo-agent'],
+        }),
         investment: { listTargets: async () => [] },
       }}
     />,

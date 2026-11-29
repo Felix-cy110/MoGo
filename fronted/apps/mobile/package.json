@@ -21,7 +21,6 @@
     "@mogo/user-profile-react": "0.1.0",
     "@mogo/leetcode-interview-core": "0.1.0",
     "@mogo/mogo-agent-core": "0.1.0",
-    "@mogo/mogo-agent-runtime": "0.1.0",
     "@mogo/native-core": "0.1.0",
     "i18next": "^23.16.8",
     "react-i18next": "^15.1.3",

@@ -11,6 +11,7 @@ option(MOGO_FEATURE_PERSONAL_FINANCE "Build the personal finance feature" ON)
 option(MOGO_FEATURE_INVESTMENT_MANAGEMENT "Build the investment management feature" ON)
 option(MOGO_FEATURE_USER_PROFILE "Build the local user profile feature" ON)
 option(MOGO_FEATURE_DATA_BACKUP "Build encrypted local data backup" ON)
+option(MOGO_FEATURE_MOGO_AGENT "Build the MoGo personal Agent feature" ON)
 option(MOGO_ENABLE_HTTP "Build the libhv HTTP adapter" ON)
 option(MOGO_ENABLE_NATIVE "Build the offline native adapter" OFF)
 
@@ -41,6 +42,10 @@ endif()
 
 if(MOGO_FEATURE_USER_PROFILE)
   add_subdirectory(features/user_profile)
+endif()
+
+if(MOGO_FEATURE_MOGO_AGENT)
+  add_subdirectory(features/mogo_agent)
 endif()
 
 if(MOGO_ENABLE_HTTP)

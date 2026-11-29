@@ -63,6 +63,7 @@ Personal Finance 对外保留 `FinanceService` 门面，HTTP 与未来原生适�
 | `MOGO_FEATURE_PERSONAL_FINANCE` | `ON` | 编译个人财务领域、应用与 SQLite 适配器 |
 | `MOGO_FEATURE_INVESTMENT_MANAGEMENT` | `ON` | 编译投资管理领域、应用与 SQLite 适配器 |
 | `MOGO_FEATURE_USER_PROFILE` | `ON` | 编译独立用户资料领域、应用与 JSON 文件适配器 |
+| `MOGO_FEATURE_MOGO_AGENT` | `ON` | 编译 MoGo Agent application、DeepSeek Responses provider 和平台调用适配 |
 | `MOGO_ENABLE_HTTP` | `ON` | 编译 libhv HTTP 适配器和桌面进程 |
 | `MOGO_BUILD_TESTS` | `ON` | 编译 CTest 测试 |
 

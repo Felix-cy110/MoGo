@@ -39,6 +39,11 @@ test('native adapter keeps shared Hook method contracts without fetch', async ()
     'profile.saveProfile',
     '{"name":null,"monthlyIncomeCents":123456}',
   );
+  await apis.agent.createResponse({ apiKey: 'secret', input: '你好' });
+  expect(bridge.execute).toHaveBeenLastCalledWith(
+    'agent.createResponse',
+    '{"apiKey":"secret","input":"你好"}',
+  );
 });
 
 test('native errors preserve codes for shared modal feedback', async () => {

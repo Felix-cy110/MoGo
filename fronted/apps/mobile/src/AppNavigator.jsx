@@ -150,7 +150,7 @@ export default function AppNavigator({ apis = nativeApis, marketClient }) {
         content = <LeetCodeScreen />;
         break;
       case 'mogoAgent':
-        content = <MoGoAgentScreen apiKey={mogoAgentApiKey} />;
+        content = <MoGoAgentScreen apiKey={mogoAgentApiKey} client={apis.agent} />;
         break;
       default:
         content = <HomeScreen features={features} navigate={navigate} />;

@@ -2,7 +2,7 @@
 
 ## 作用范围
 
-本文件适用于 `fronted/features/mogo-agent/agent` 及其所有子目录。
+本文件适用于 `backend/features/mogo_agent` 及其所有子目录。
 
 该目录承载 MoGo personal Agent 的跨平台核心，包括提示词、技能、工具目录、注册关系、模型提供方适配和运行时编排。Web 与 React Native 只负责平台 UI、用户输入和平台能力适配，不得复制这里的 Agent 规则。
 
@@ -20,22 +20,24 @@
 ## 目录职责
 
 ```text
-agent/
-├── config/                 模型和提供方的声明式配置
-├── prompts/                可查看、可修改、按清单拼接的提示词
-├── skills/                 按需加载的技能定义
-├── tools/
+mogo_agent/
+├── domain/                 平台无关的 Agent 模型
+├── application/            用例、Provider 接口和后续运行时编排
+├── infrastructure/         DeepSeek 与具体网络适配
+├── resources/
+│   ├── config/             模型和提供方的声明式配置
+│   ├── prompts/            可查看、可修改、按清单拼接的提示词
+│   ├── skills/             按需加载的技能定义
+│   ├── tools/
 │   ├── native/             Agent 可自主调用的原生/系统工具
 │   └── regular/            必须由技能授权的普通工具
-├── registries/             技能与工具等多对多注册关系
-├── providers/              DeepSeek Responses API 等提供方适配
-├── runtime/                对话、提示词、技能和工具调用编排
-└── test/                   结构校验、契约和运行时测试
+│   └── registries/         技能与工具等多对多注册关系
+└── CMakeLists.txt           独立 Feature Target
 ```
 
-- `config` 只放非敏感配置。API Key 或用户隐私数据不得出现在配置文件中。
-- `providers` 负责把稳定的 Agent 请求转换成具体 API 格式，不承载技能选择或业务决策。
-- `runtime` 依赖稳定契约，不直接依赖 DOM、React Native、`localStorage`、`AsyncStorage` 或平台安全存储 API。
+- `resources/config` 只放非敏感配置。API Key 或用户隐私数据不得出现在配置文件中。
+- `infrastructure/deepseek` 负责把稳定的 Agent 请求转换成具体 API 格式，不承载技能选择或业务决策。
+- `application` 依赖稳定契约，不直接依赖 libhv、DOM、React Native、`localStorage`、`AsyncStorage` 或平台安全存储 API。
 - 平台相关网络、凭证、安全确认和文件能力必须通过接口注入。
 
 ## 提示词规范

@@ -11,6 +11,7 @@ Pod::Spec.new do |s|
   finance = ENV.fetch('MOGO_FEATURE_PERSONAL_FINANCE', 'ON') != 'OFF'
   profile = ENV.fetch('MOGO_FEATURE_USER_PROFILE', 'ON') != 'OFF'
   backup = ENV.fetch('MOGO_FEATURE_DATA_BACKUP', 'ON') != 'OFF'
+  agent = ENV.fetch('MOGO_FEATURE_MOGO_AGENT', 'ON') != 'OFF'
   sources = ['core_shared/**/*.hpp', 'transports/native/include/**/*.hpp', 'transports/native/src/native_core.cpp', 'transports/native/src/commands.hpp', 'third_party/**/*.hpp']
   includes = ['core_shared/include', 'transports/native/include', 'transports/native/src', 'transports/contracts/include', 'third_party']
   definitions = ['$(inherited)']
@@ -38,6 +39,17 @@ Pod::Spec.new do |s|
     sources += ['features/user_profile/**/*.{hpp,cpp}', 'transports/native/src/profile_commands.cpp', 'transports/contracts/include/mogo/contracts/profile_json.hpp']
     includes += ['features/user_profile/domain/include', 'features/user_profile/application/include', 'features/user_profile/infrastructure/json/include']
     definitions << 'MOGO_FEATURE_USER_PROFILE=1'
+  end
+  if agent
+    sources += ['features/mogo_agent/domain/**/*.{hpp,cpp}', 'features/mogo_agent/application/**/*.{hpp,cpp}',
+      'features/mogo_agent/infrastructure/deepseek/**/*.{hpp,cpp}', 'transports/native/src/mogo_agent_commands.cpp',
+      'transports/contracts/include/mogo/contracts/mogo_agent_json.hpp']
+    includes += ['features/mogo_agent/domain/include', 'features/mogo_agent/application/include',
+      'features/mogo_agent/infrastructure/deepseek/include']
+    definitions << 'MOGO_FEATURE_MOGO_AGENT=1'
+    s.resource_bundles = {
+      'MoGoAgentResources' => ['features/mogo_agent/resources/**/*.{md,json}']
+    }
   end
   s.source_files = sources
   s.header_mappings_dir = '.'

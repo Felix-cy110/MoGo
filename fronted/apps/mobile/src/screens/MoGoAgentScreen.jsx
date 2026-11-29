@@ -12,16 +12,11 @@ import {
 } from 'react-native';
 import Svg, { Path } from 'react-native-svg';
 import { useTranslation } from 'react-i18next';
-import {
-  createDeepSeekResponsesClient,
-  mogoAgentErrorKey,
-} from '@mogo/mogo-agent-runtime';
+import { mogoAgentErrorKey } from '@mogo/mogo-agent-core';
 import { Label } from '../components/Primitives';
 import { usePreferences } from '../platform/PreferencesProvider';
 
-const mogoAgentClient = createDeepSeekResponsesClient();
-
-export default function MoGoAgentScreen({ apiKey = '', client = mogoAgentClient }) {
+export default function MoGoAgentScreen({ apiKey = '', client }) {
   const { t } = useTranslation();
   const { colors } = usePreferences();
   const [draft, setDraft] = useState('');

@@ -83,16 +83,16 @@ JS 页面沿用项目 JSX 风格；TypeScript 检查覆盖桥接规格，不宣�
 Android（在 mobile/android 下）：
 
 ```bash
-./gradlew assembleDebug -PmogoFeaturePersonalFinance=OFF -PmogoFeatureUserProfile=ON
+./gradlew assembleDebug -PmogoFeaturePersonalFinance=OFF -PmogoFeatureUserProfile=ON -PmogoFeatureMoGoAgent=OFF
 ```
 
 iOS（在 mobile/ios 下，改变开关后重新安装 Pods）：
 
 ```bash
-MOGO_FEATURE_PERSONAL_FINANCE=OFF MOGO_FEATURE_USER_PROFILE=ON bundle exec pod install
+MOGO_FEATURE_PERSONAL_FINANCE=OFF MOGO_FEATURE_USER_PROFILE=ON MOGO_FEATURE_MOGO_AGENT=OFF bundle exec pod install
 ```
 
-手机首页读取原生 `capabilities`，不显示被裁剪的财务、投资管理或用户入口。LeetCode 仍为规划占位页面。HTTP 始终关闭；新增功能需要独立 CMake Target、命令适配和 capability。
+手机首页读取原生 `capabilities`，不显示被裁剪的财务、投资管理、MoGo Agent 或用户入口。LeetCode 仍为规划占位页面。HTTP 始终关闭；新增功能需要独立 CMake Target、命令适配和 capability。
 
 ## 初版验收记录（2026-11-19）
 
