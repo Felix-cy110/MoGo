@@ -39,4 +39,19 @@ struct AgentResponse {
     std::string text;
 };
 
+struct ProviderTurn {
+    std::string request_json;
+    std::string response_json;
+};
+
+struct ProviderCallResult {
+    AgentResponse response;
+    ProviderTurn turn;
+};
+
+struct AgentRunResult {
+    AgentResponse response;
+    std::vector<ProviderTurn> provider_turns;
+};
+
 }  // namespace mogo::mogo_agent

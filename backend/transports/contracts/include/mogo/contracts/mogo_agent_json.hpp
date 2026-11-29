@@ -4,6 +4,7 @@
 #include "mogo/mogo_agent/domain/models.hpp"
 
 #include <string>
+#include <utility>
 
 namespace mogo::contracts::mogo_agent {
 
@@ -29,10 +30,18 @@ Json settingsJson(const ::mogo::mogo_agent::AgentSettingsStatus& status) {
 }
 
 template <typename Json>
-Json responseJson(const ::mogo::mogo_agent::AgentResponse& response) {
+Json responseJson(const ::mogo::mogo_agent::AgentRunResult& result) {
+    auto provider_turns = Json::array();
+    for (const auto& turn : result.provider_turns) {
+        provider_turns.push_back({
+            {"requestJson", turn.request_json},
+            {"responseJson", turn.response_json},
+        });
+    }
     return {
-        {"id", response.id ? Json(*response.id) : Json(nullptr)},
-        {"text", response.text},
+        {"id", result.response.id ? Json(*result.response.id) : Json(nullptr)},
+        {"text", result.response.text},
+        {"providerTurns", std::move(provider_turns)},
     };
 }
 

@@ -43,7 +43,7 @@ AgentSettingsStatus AgentService::saveSettings(AgentSettings settings) {
     return {.api_key_configured = !settings.api_key.empty()};
 }
 
-AgentResponse AgentService::createResponse(std::string input) {
+AgentRunResult AgentService::createResponse(std::string input) {
     trim(input);
     if (input.empty() || input.size() > 100'000) {
         throw core_shared::ApplicationError(400, "MOGO_AGENT_INPUT_INVALID", "Input is empty or too large");
@@ -56,13 +56,18 @@ AgentResponse AgentService::createResponse(std::string input) {
 
     // A single lock preserves turn ordering when HTTP requests arrive concurrently.
     const std::scoped_lock lock(conversation_mutex_);
-    auto request_input = conversation_memory_.prepare(input);
-    const auto response = provider_.createResponse({
+    ResponseRequest provider_request{
         .api_key = std::move(settings.api_key),
-        .input = std::move(request_input),
-    });
-    conversation_memory_.record(std::move(input), response);
-    return response;
+        .input = conversation_memory_.prepare(input),
+    };
+    auto provider_result = provider_.createResponse(provider_request);
+    conversation_memory_.record(std::move(input), provider_result.response);
+    std::vector<ProviderTurn> provider_turns;
+    provider_turns.push_back(std::move(provider_result.turn));
+    return {
+        .response = std::move(provider_result.response),
+        .provider_turns = std::move(provider_turns),
+    };
 }
 
 }  // namespace mogo::mogo_agent

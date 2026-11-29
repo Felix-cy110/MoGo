@@ -1,6 +1,28 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createMoGoAgentApi, mogoAgentErrorKey, mogoAgentMessages } from '../src/index.js';
+import {
+  createMoGoAgentApi,
+  formatJsonForDisplay,
+  mogoAgentErrorKey,
+  mogoAgentMessages,
+} from '../src/index.js';
+
+test('formats Provider JSON for logs without discarding invalid raw content', () => {
+  assert.equal(
+    formatJsonForDisplay('{"input":[{"role":"user","content":"你好"}]}'),
+    [
+      '{',
+      '  "input": [',
+      '    {',
+      '      "role": "user",',
+      '      "content": "你好"',
+      '    }',
+      '  ]',
+      '}',
+    ].join('\n'),
+  );
+  assert.equal(formatJsonForDisplay('{invalid json'), '{invalid json');
+});
 
 test('keeps MoGo Agent messages aligned across supported languages', () => {
   assert.deepEqual(
@@ -27,7 +49,14 @@ test('sends Agent requests through the local backend contract', async () => {
         json: async () =>
           url.endsWith('/agent/settings')
             ? { apiKeyConfigured: true }
-            : { id: 'response-1', text: '回答' },
+            : {
+              id: 'response-1',
+              text: '回答',
+              providerTurns: [{
+                requestJson: '{"input":[{"role":"user","content":"你好"}]}',
+                responseJson: '{"id":"response-1","output_text":"回答"}',
+              }],
+            },
       };
     },
   });
@@ -39,6 +68,10 @@ test('sends Agent requests through the local backend contract', async () => {
   assert.deepEqual(await api.createResponse({ input: '你好' }), {
     id: 'response-1',
     text: '回答',
+    providerTurns: [{
+      requestJson: '{"input":[{"role":"user","content":"你好"}]}',
+      responseJson: '{"id":"response-1","output_text":"回答"}',
+    }],
   });
   assert.equal(calls[2][0], '/api/agent/responses');
   assert.deepEqual(JSON.parse(calls[2][1].body), { input: '你好' });
@@ -46,5 +79,13 @@ test('sends Agent requests through the local backend contract', async () => {
   assert.equal(
     mogoAgentErrorKey({ code: 'MOGO_AGENT_CONTEXT_TOO_LARGE' }),
     'mogoAgentContextTooLarge',
+  );
+  assert.equal(
+    mogoAgentErrorKey({ code: 'MOGO_AGENT_RATE_LIMITED' }),
+    'mogoAgentRateLimited',
+  );
+  assert.equal(
+    mogoAgentErrorKey({ code: 'MOGO_AGENT_AUTH_FAILED' }),
+    'mogoAgentAuthFailed',
   );
 });

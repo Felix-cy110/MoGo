@@ -6,6 +6,7 @@
 #include <nlohmann/json.hpp>
 
 #include <chrono>
+#include <deque>
 #include <filesystem>
 #include <fstream>
 #include <functional>
@@ -39,12 +40,20 @@ struct TemporarySettings final {
 class FakeHttpTransport final : public HttpTransport {
 public:
     HttpResponse response{.status = 200, .body = R"({"id":"response-1","output_text":"回答"})"};
+    std::deque<HttpResponse> responses;
     HttpRequest request;
     bool fail{};
+    int post_count{};
 
     HttpResponse post(const HttpRequest& value) override {
+        ++post_count;
         request = value;
         if (fail) throw std::runtime_error("network failed");
+        if (!responses.empty()) {
+            auto next = std::move(responses.front());
+            responses.pop_front();
+            return next;
+        }
         return response;
     }
 };
@@ -54,14 +63,28 @@ public:
     std::vector<ResponseRequest> requests;
     bool fail_next{};
 
-    AgentResponse createResponse(const ResponseRequest& request) override {
+    ProviderCallResult createResponse(const ResponseRequest& request) override {
         requests.push_back(request);
         if (fail_next) {
             fail_next = false;
             throw ApplicationError(502, "MOGO_AGENT_REQUEST_FAILED", "Simulated provider failure");
         }
         const auto number = std::to_string(requests.size());
-        return {.id = "response-" + number, .text = "answer-" + number};
+        auto input = nlohmann::json::array();
+        for (const auto& message : request.input) {
+            input.push_back({
+                {"role", message.role == AgentMessageRole::assistant ? "assistant" : "user"},
+                {"content", message.content},
+            });
+        }
+        return {
+            .response = {.id = "response-" + number, .text = "answer-" + number},
+            .turn = {
+                .request_json = nlohmann::json{{"input", std::move(input)}}.dump(),
+                .response_json = nlohmann::json{{"id", "response-" + number},
+                                                {"output_text", "answer-" + number}}.dump(),
+            },
+        };
     }
 };
 
@@ -106,8 +129,13 @@ void testSettingsPersistenceAndRequests() {
     JsonSettingsRepository reopened(file.path());
     check(reopened.load().api_key == "secret-key", "API key must survive repository reopening");
     AgentService reopened_service(provider, reopened);
-    const auto response = reopened_service.createResponse(" 你好 ");
-    check(response.id == "response-1" && response.text == "回答", "Responses output was not parsed");
+    const auto result = reopened_service.createResponse(" 你好 ");
+    check(result.response.id == "response-1" && result.response.text == "回答",
+          "Responses output was not parsed");
+    check(result.provider_turns.size() == 1 &&
+              result.provider_turns.front().request_json == transport.request.body &&
+              result.provider_turns.front().response_json == transport.response.body,
+          "Service response must expose the raw first Provider turn");
     check(transport.request.url == "https://api.deepseek.com/responses", "Unexpected DeepSeek endpoint");
     check(transport.request.headers.at("Authorization") == "Bearer secret-key",
           "Persisted API key was not used");
@@ -118,6 +146,28 @@ void testSettingsPersistenceAndRequests() {
                              })},
                              {"stream", false}},
           "Unexpected Responses request body");
+    check(transport.request.timeout_seconds == 660,
+          "DeepSeek requests must cover the provider keep-alive window");
+
+    transport.response = {
+        .status = 200,
+        .body = R"({"id":"response-2","output_text":"第二个回答"})",
+    };
+    const auto second_result = reopened_service.createResponse("你是谁");
+    check(second_result.response.id == "response-2" &&
+              second_result.response.text == "第二个回答",
+          "Second turn response was not parsed");
+    check(second_result.provider_turns.size() == 1 &&
+              second_result.provider_turns.front().request_json == transport.request.body &&
+              second_result.provider_turns.front().response_json == transport.response.body,
+          "Service response must expose the raw second Provider turn");
+    check(nlohmann::json::parse(transport.request.body).at("input") ==
+              nlohmann::json::array({
+                  {{"role", "user"}, {"content", "你好"}},
+                  {{"role", "assistant"}, {"content", "回答"}},
+                  {{"role", "user"}, {"content", "你是谁"}},
+              }),
+          "Second turn must replay the first input and output before the current input");
 
     service.saveSettings({.api_key = ""});
     check(repository.load().api_key.empty(), "Clearing the API key must persist");
@@ -137,14 +187,48 @@ void testProviderErrors() {
 
     expectError("MOGO_AGENT_INPUT_INVALID", [&] { service.createResponse("  "); });
     transport.response = {.status = 401, .body = R"({"error":"unauthorized"})"};
-    expectError("MOGO_AGENT_REQUEST_FAILED", [&] { service.createResponse("test"); });
+    expectError("MOGO_AGENT_AUTH_FAILED", [&] { service.createResponse("test"); });
     transport.response = {.status = 200, .body = R"({"output":[]})"};
     expectError("MOGO_AGENT_EMPTY_RESPONSE", [&] { service.createResponse("test"); });
     transport.response.body = R"({"output":[{"content":[{"type":"output_text","text":"第一段"},{"type":"ignored","text":"忽略"},{"type":"output_text","text":"第二段"}]}]})";
-    check(service.createResponse("test").text == "第一段\n\n第二段",
+    check(service.createResponse("test").response.text == "第一段\n\n第二段",
           "Nested output text was not joined");
     transport.fail = true;
-    expectError("MOGO_AGENT_REQUEST_FAILED", [&] { service.createResponse("test"); });
+    expectError("MOGO_AGENT_NETWORK_FAILED", [&] { service.createResponse("test"); });
+}
+
+void testTransientProviderRetries() {
+    FakeHttpTransport transport;
+    transport.responses = {
+        {.status = 503, .body = R"({"error":"busy"})"},
+        {.status = 200, .body = R"({"id":"response-2","output_text":"恢复"})"},
+    };
+    DeepSeekResponsesProvider provider(transport, {
+        .max_attempts = 3,
+        .retry_delay_milliseconds = 0,
+    });
+    const ResponseRequest request{
+        .api_key = "key",
+        .input = {{.role = AgentMessageRole::user, .content = "test"}},
+    };
+
+    check(provider.createResponse(request).response.text == "恢复",
+          "A transient upstream failure must be retried");
+    check(transport.post_count == 2, "A recovered request must stop retrying immediately");
+
+    transport.post_count = 0;
+    transport.responses = {
+        {.status = 429, .body = R"({"error":"rate limited"})"},
+        {.status = 429, .body = R"({"error":"rate limited"})"},
+        {.status = 429, .body = R"({"error":"rate limited"})"},
+    };
+    expectError("MOGO_AGENT_RATE_LIMITED", [&] { (void)provider.createResponse(request); });
+    check(transport.post_count == 3, "Rate limiting must use the bounded retry count");
+
+    transport.post_count = 0;
+    transport.responses = {{.status = 401, .body = R"({"error":"unauthorized"})"}};
+    expectError("MOGO_AGENT_AUTH_FAILED", [&] { (void)provider.createResponse(request); });
+    check(transport.post_count == 1, "Authentication failures must not be retried");
 }
 
 void testCorruptAndFutureSettings() {
@@ -195,7 +279,7 @@ void testConversationTurnLimit() {
     service.createResponse("question-1");
     service.createResponse("question-2");
     service.createResponse("question-3");
-    service.createResponse("question-4");
+    const auto fourth_result = service.createResponse("question-4");
 
     const auto& input = provider.requests.at(3).input;
     check(input.size() == 5, "Fourth request must contain two retained turns and current input");
@@ -206,6 +290,12 @@ void testConversationTurnLimit() {
     check(input.at(2).content == "question-3" && input.at(3).content == "answer-3" &&
               input.at(4).content == "question-4",
           "Retained turns were not replayed in chronological order");
+    const auto logged_input = nlohmann::json::parse(
+        fourth_result.provider_turns.at(0).request_json).at("input");
+    check(logged_input.size() == input.size() &&
+              logged_input.front().at("content") == input.front().content &&
+              logged_input.back().at("content") == input.back().content,
+          "Provider log request must match the FIFO-truncated Provider request");
 }
 
 void testConversationTokenLimit() {
@@ -221,13 +311,19 @@ void testConversationTokenLimit() {
 
     service.createResponse("1111");
     service.createResponse("22");
-    service.createResponse("333");
+    const auto third_result = service.createResponse("333");
 
     const auto& input = provider.requests.at(2).input;
     check(input.size() == 3, "Token budget must evict one complete oldest turn");
     check(input.at(0).content == "22" && input.at(1).content == "answer-2" &&
               input.at(2).content == "333",
           "Token budget must preserve paired turns in chronological order");
+    const auto logged_input = nlohmann::json::parse(
+        third_result.provider_turns.at(0).request_json).at("input");
+    check(logged_input.size() == input.size() &&
+              logged_input.front().at("content") == "22" &&
+              logged_input.back().at("content") == "333",
+          "Provider log request must match the token-truncated Provider request");
 
     RecordingProvider oversized_provider;
     AgentService oversized_service(oversized_provider, repository, estimator, {
@@ -262,6 +358,7 @@ int main() {
     const std::vector<std::pair<std::string, std::function<void()>>> tests = {
         {"settings persistence and requests", testSettingsPersistenceAndRequests},
         {"provider errors", testProviderErrors},
+        {"transient provider retries", testTransientProviderRetries},
         {"corrupt and future settings", testCorruptAndFutureSettings},
         {"failed settings write", testFailedWrite},
         {"conversation turn limit", testConversationTurnLimit},

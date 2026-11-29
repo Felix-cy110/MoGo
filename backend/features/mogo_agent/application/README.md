@@ -12,4 +12,6 @@ Runtime 按以下职责拆分实现：
 
 当前短期记忆只保存已实现的用户输入与模型完整文本输出。接入 Tool 后，必须扩展领域 item 模型以原子保存 tool call、tool output 和 reasoning 配对，不能把它们压缩成文本。
 
+`createResponse` 返回模型响应时，同时附带有序的 `providerTurns`。每个元素保存一次 Provider 调用实际发送的原始 JSON Body 和实际收到的原始 JSON Body；当前最小闭环只有一个元素，后续 Agent Loop 每发起一次模型调用就继续追加。API Key 和 Authorization Header 不属于 JSON Body，不得进入该日志。平台层只展示这些原始值，不得自行重建或改写 Provider JSON。
+
 实现时不要把这些职责合并到单个大型 service 或 Hook 中。短期记忆不持久化，应用进程退出后自动清空。
