@@ -17,6 +17,7 @@ target_link_libraries(mogo_agent_json
 )
 
 add_library(mogo_agent_deepseek infrastructure/deepseek/src/deepseek_responses_provider.cpp)
+target_sources(mogo_agent_deepseek PRIVATE infrastructure/deepseek/src/sse_decoder.cpp)
 target_include_directories(mogo_agent_deepseek PUBLIC infrastructure/deepseek/include)
 target_link_libraries(mogo_agent_deepseek PUBLIC mogo_agent_application PRIVATE nlohmann_json::nlohmann_json)
 

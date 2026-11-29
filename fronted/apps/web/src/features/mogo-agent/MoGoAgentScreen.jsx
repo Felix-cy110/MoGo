@@ -36,14 +36,19 @@ export function MoGoAgentScreen({ onBack, onOpenProfile, onOpenSettings, client 
         id: turnId,
         input: content,
         providerTurns: null,
-        output: null,
+        output: '',
         status: 'pending',
       },
     ]);
     setDraft('');
     setBusy(true);
     try {
-      const response = await client.createResponse({ input: content });
+      const response = await client.createResponseStream({
+        input: content,
+        onDelta: delta => setTurns(current => current.map(turn => (
+          turn.id === turnId ? { ...turn, output: `${turn.output || ''}${delta}` } : turn
+        ))),
+      });
       setTurns(current => current.map(turn => (
         turn.id === turnId
           ? {

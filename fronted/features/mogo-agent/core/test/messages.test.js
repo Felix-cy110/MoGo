@@ -89,3 +89,41 @@ test('sends Agent requests through the local backend contract', async () => {
     'mogoAgentAuthFailed',
   );
 });
+
+test('streams Agent response deltas and returns the completed Provider trace', async () => {
+  const encoded = [
+    'event: delta\ndata: {"text":"你"}\n\n',
+    'event: del',
+    'ta\ndata: {"text":"好"}\n\nevent: complete\ndata: {"id":"response-1","text":"你好","providerTurns":[]}\n\n',
+  ].map(value => new TextEncoder().encode(value));
+  let index = 0;
+  const deltas = [];
+  const api = createMoGoAgentApi({
+    baseUrl: '/api',
+    fetchImpl: async () => ({
+      ok: true,
+      status: 200,
+      body: {
+        getReader: () => ({
+          read: async () => (
+            index < encoded.length
+              ? { done: false, value: encoded[index++] }
+              : { done: true }
+          ),
+        }),
+      },
+    }),
+  });
+
+  const response = await api.createResponseStream({
+    input: '测试',
+    onDelta: delta => deltas.push(delta),
+  });
+
+  assert.deepEqual(deltas, ['你', '好']);
+  assert.deepEqual(response, {
+    id: 'response-1',
+    text: '你好',
+    providerTurns: [],
+  });
+});

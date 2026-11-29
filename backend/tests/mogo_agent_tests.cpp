@@ -41,6 +41,8 @@ class FakeHttpTransport final : public HttpTransport {
 public:
     HttpResponse response{.status = 200, .body = R"({"id":"response-1","output_text":"回答"})"};
     std::deque<HttpResponse> responses;
+    std::vector<std::string> stream_chunks;
+    HttpResponse stream_response{.status = 200};
     HttpRequest request;
     bool fail{};
     int post_count{};
@@ -55,6 +57,19 @@ public:
             return next;
         }
         return response;
+    }
+
+    HttpResponse postStream(const HttpRequest& value,
+                            const HttpBodyChunkHandler& on_body) override {
+        ++post_count;
+        request = value;
+        if (fail) throw std::runtime_error("network failed");
+        stream_response.body.clear();
+        for (const auto& chunk : stream_chunks) {
+            stream_response.body += chunk;
+            on_body(chunk);
+        }
+        return stream_response;
     }
 };
 
@@ -231,6 +246,65 @@ void testTransientProviderRetries() {
     check(transport.post_count == 1, "Authentication failures must not be retried");
 }
 
+void testStreamingProviderResponse() {
+    TemporarySettings file;
+    JsonSettingsRepository repository(file.path());
+    repository.save({.api_key = "key"});
+    FakeHttpTransport transport;
+    transport.stream_chunks = {
+        "event: response.created\ndata: {\"type\":\"response.created\",\"response\":{\"id\":\"response-stream\"}}\n\n",
+        "event: response.output_text.delta\ndata: {\"type\":\"response.output_text.delta\",\"delta\":\"你",
+        "好\"}\n\nevent: response.output_text.delta\ndata: {\"type\":\"response.output_text.delta\",\"delta\":\"！\"}\n\n",
+        "event: response.completed\ndata: {\"type\":\"response.completed\",\"response\":{\"id\":\"response-stream\",\"output_text\":\"你好！\"}}\n\n",
+    };
+    DeepSeekResponsesProvider provider(transport);
+    AgentService service(provider, repository);
+    std::vector<std::string> deltas;
+
+    const auto result = service.createResponseStream("测试", [&](std::string_view delta) {
+        deltas.emplace_back(delta);
+    });
+
+    check(deltas == std::vector<std::string>({"你好", "！"}),
+          "Streaming response must publish text deltas in order");
+    check(result.response.id == "response-stream" && result.response.text == "你好！",
+          "Streaming response must return the completed response");
+    const auto request_json = nlohmann::json::parse(result.provider_turns.at(0).request_json);
+    check(request_json.at("stream") == true,
+          "Streaming Provider request must enable the Responses stream option");
+    const auto response_events = nlohmann::json::parse(result.provider_turns.at(0).response_json);
+    check(response_events.is_array() && response_events.size() == 4,
+          "Provider log must retain every streaming JSON event");
+
+    transport.response = {.status = 200, .body = R"({"id":"response-next","output_text":"继续回答"})"};
+    service.createResponse("继续");
+    const auto next_input = nlohmann::json::parse(transport.request.body).at("input");
+    check(next_input.at(1).at("content") == "你好！",
+          "Completed streaming text must be committed to short-term memory");
+}
+
+void testStreamingFailureDoesNotCreateTurn() {
+    TemporarySettings file;
+    JsonSettingsRepository repository(file.path());
+    repository.save({.api_key = "key"});
+    FakeHttpTransport transport;
+    transport.stream_chunks = {
+        "event: response.output_text.delta\ndata: {\"type\":\"response.output_text.delta\",\"delta\":\"部分\"}\n\n",
+        "event: response.incomplete\ndata: {\"type\":\"response.incomplete\",\"response\":{\"id\":\"incomplete\"}}\n\n",
+    };
+    DeepSeekResponsesProvider provider(transport);
+    AgentService service(provider, repository);
+
+    expectError("MOGO_AGENT_REQUEST_FAILED", [&] {
+        service.createResponseStream("失败问题", [](std::string_view) {});
+    });
+    transport.response = {.status = 200, .body = R"({"id":"response-next","output_text":"正常"})"};
+    service.createResponse("下一题");
+    const auto input = nlohmann::json::parse(transport.request.body).at("input");
+    check(input.size() == 1 && input.at(0).at("content") == "下一题",
+          "An incomplete stream must not be committed to short-term memory");
+}
+
 void testCorruptAndFutureSettings() {
     TemporarySettings file;
     for (const auto& content : {std::string("{broken"), std::string("[]"),
@@ -359,6 +433,8 @@ int main() {
         {"settings persistence and requests", testSettingsPersistenceAndRequests},
         {"provider errors", testProviderErrors},
         {"transient provider retries", testTransientProviderRetries},
+        {"streaming provider response", testStreamingProviderResponse},
+        {"streaming failure is not remembered", testStreamingFailureDoesNotCreateTurn},
         {"corrupt and future settings", testCorruptAndFutureSettings},
         {"failed settings write", testFailedWrite},
         {"conversation turn limit", testConversationTurnLimit},

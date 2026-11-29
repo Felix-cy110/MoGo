@@ -5,10 +5,12 @@
 #include <algorithm>
 #include <chrono>
 #include <condition_variable>
+#include <exception>
 #include <memory>
 #include <mutex>
 #include <stdexcept>
 #include <string>
+#include <string_view>
 #include <utility>
 
 namespace mogo::mogo_agent {
@@ -28,6 +30,8 @@ struct AsyncRequestState {
     std::mutex mutex;
     std::condition_variable completed;
     HttpResponsePtr response;
+    std::string streamed_body;
+    std::exception_ptr callback_error;
     bool done{};
 };
 
@@ -46,6 +50,11 @@ LibhvHttpTransport::LibhvHttpTransport() : impl_(std::make_unique<Impl>()) {}
 LibhvHttpTransport::~LibhvHttpTransport() = default;
 
 HttpResponse LibhvHttpTransport::post(const HttpRequest& request) {
+    return postStream(request, {});
+}
+
+HttpResponse LibhvHttpTransport::postStream(const HttpRequest& request,
+                                            const HttpBodyChunkHandler& on_body) {
     if (request.url != "https://api.deepseek.com/responses") {
         throw std::runtime_error("Network destination is not allowed");
     }
@@ -61,6 +70,27 @@ HttpResponse LibhvHttpTransport::post(const HttpRequest& request) {
     for (const auto& [name, value] : request.headers) upstream->headers[name] = value;
 
     auto state = std::make_shared<AsyncRequestState>();
+    if (on_body) {
+        upstream->http_cb = [state, on_body](HttpMessage* message, http_parser_state parser_state,
+                                              const char* data, size_t size) {
+            if (parser_state == HP_HEADERS_COMPLETE) {
+                state->response = std::make_shared<::HttpResponse>();
+                state->response->status_code = static_cast<http_status>(
+                    static_cast<::HttpResponse*>(message)->status_code);
+            }
+            if (parser_state != HP_BODY || data == nullptr || size == 0) return;
+
+            const auto* response = static_cast<::HttpResponse*>(message);
+            const bool successful = response->status_code >= 200 && response->status_code < 300;
+            state->streamed_body.append(data, size);
+            if (!successful || state->callback_error) return;
+            try {
+                on_body(std::string_view(data, size));
+            } catch (...) {
+                state->callback_error = std::current_exception();
+            }
+        };
+    }
     const int dispatch_result = impl_->client.sendAsync(
         upstream, [state](const HttpResponsePtr& response) {
             {
@@ -81,10 +111,11 @@ HttpResponse LibhvHttpTransport::post(const HttpRequest& request) {
         throw std::runtime_error("Upstream request completion timed out");
     }
     if (!state->response) throw std::runtime_error("Upstream request failed");
+    if (state->callback_error) std::rethrow_exception(state->callback_error);
 
     return {
         .status = static_cast<int>(state->response->status_code),
-        .body = std::move(state->response->body),
+        .body = on_body ? std::move(state->streamed_body) : std::move(state->response->body),
     };
 }
 

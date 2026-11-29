@@ -1,4 +1,5 @@
 #include "mogo/mogo_agent/deepseek/deepseek_responses_provider.hpp"
+#include "mogo/mogo_agent/deepseek/sse_decoder.hpp"
 
 #include "mogo/core_shared/error.hpp"
 
@@ -61,6 +62,22 @@ Json inputJson(const std::vector<AgentMessage>& messages) {
     return input;
 }
 
+HttpRequest makeRequest(const ResponseRequest& request, const DeepSeekSettings& settings,
+                        bool stream) {
+    return {
+        .url = settings.endpoint,
+        .headers = {
+            {"Authorization", "Bearer " + request.api_key},
+            {"Content-Type", "application/json"},
+            {"Accept", stream ? "text/event-stream" : "application/json"},
+        },
+        .body = Json{{"model", settings.model},
+                     {"input", inputJson(request.input)},
+                     {"stream", stream}}.dump(),
+        .timeout_seconds = settings.timeout_seconds,
+    };
+}
+
 bool isRetryableStatus(int status) {
     switch (status) {
         case 408:
@@ -106,17 +123,7 @@ DeepSeekResponsesProvider::DeepSeekResponsesProvider(HttpTransport& transport, D
     : transport_(transport), settings_(std::move(settings)) {}
 
 ProviderCallResult DeepSeekResponsesProvider::createResponse(const ResponseRequest& request) {
-    const HttpRequest http_request{
-        .url = settings_.endpoint,
-        .headers = {
-            {"Authorization", "Bearer " + request.api_key},
-            {"Content-Type", "application/json"},
-        },
-        .body = Json{{"model", settings_.model},
-                     {"input", inputJson(request.input)},
-                     {"stream", false}}.dump(),
-        .timeout_seconds = settings_.timeout_seconds,
-    };
+    const auto http_request = makeRequest(request, settings_, false);
 
     HttpResponse response;
     const auto max_attempts = std::max(1, settings_.max_attempts);
@@ -157,6 +164,89 @@ ProviderCallResult DeepSeekResponsesProvider::createResponse(const ResponseReque
             .response_json = response.body,
         },
     };
+}
+
+ProviderCallResult DeepSeekResponsesProvider::createResponseStream(
+    const ResponseRequest& request, const ResponseDeltaHandler& on_delta) {
+    const auto max_attempts = std::max(1, settings_.max_attempts);
+    for (int attempt = 0; attempt < max_attempts; ++attempt) {
+        const auto http_request = makeRequest(request, settings_, true);
+        std::string text;
+        std::optional<std::string> id;
+        Json events = Json::array();
+        SseDecoder decoder([&](const SseEvent& event) {
+            if (event.data == "[DONE]") return;
+            const auto body = Json::parse(event.data, nullptr, false);
+            if (!body.is_object()) {
+                throw ApplicationError(502, "MOGO_AGENT_REQUEST_FAILED",
+                                        "DeepSeek returned invalid streaming JSON");
+            }
+            events.push_back(body);
+            const auto event_type = body.value("type", "");
+            if (event_type == "error" || event_type == "response.failed" ||
+                event_type == "response.incomplete") {
+                throw ApplicationError(502, "MOGO_AGENT_REQUEST_FAILED",
+                                        "DeepSeek did not complete the streaming response");
+            }
+
+            const Json* response = &body;
+            if (body.contains("response") && body.at("response").is_object()) {
+                response = &body.at("response");
+            }
+            if (response->contains("id") && response->at("id").is_string()) {
+                id = response->at("id").get<std::string>();
+            }
+
+            if (event_type == "response.output_text.delta" &&
+                body.contains("delta") && body.at("delta").is_string()) {
+                const auto delta = body.at("delta").get<std::string>();
+                text += delta;
+                if (on_delta && !delta.empty()) on_delta(delta);
+            }
+            if (event_type == "response.completed" && response->is_object()) {
+                const auto completed_text = outputText(*response);
+                if (!completed_text.empty()) text = completed_text;
+            }
+        });
+
+        HttpResponse response;
+        try {
+            response = transport_.postStream(http_request, [&](std::string_view chunk) {
+                decoder.push(chunk);
+            });
+            decoder.finish();
+        } catch (const ApplicationError&) {
+            throw;
+        } catch (const std::exception&) {
+            if (!text.empty() || attempt + 1 == max_attempts) {
+                throw ApplicationError(502, "MOGO_AGENT_NETWORK_FAILED",
+                                       "DeepSeek network request failed");
+            }
+            continue;
+        }
+
+        if (response.status < 200 || response.status >= 300) {
+            if (!isRetryableStatus(response.status) || attempt + 1 == max_attempts) {
+                throw responseError(response.status);
+            }
+            const auto delay = std::max(0, settings_.retry_delay_milliseconds) * (attempt + 1);
+            if (delay > 0) std::this_thread::sleep_for(std::chrono::milliseconds(delay));
+            continue;
+        }
+        if (text.empty()) {
+            throw ApplicationError(502, "MOGO_AGENT_EMPTY_RESPONSE",
+                                   "DeepSeek returned no output text");
+        }
+
+        return {
+            .response = {.id = std::move(id), .text = std::move(text)},
+            .turn = {
+                .request_json = http_request.body,
+                .response_json = events.dump(),
+            },
+        };
+    }
+    throw ApplicationError(502, "MOGO_AGENT_REQUEST_FAILED", "DeepSeek request failed");
 }
 
 }  // namespace mogo::mogo_agent
