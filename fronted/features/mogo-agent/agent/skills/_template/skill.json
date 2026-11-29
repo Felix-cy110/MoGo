@@ -1,0 +1,7 @@
+{
+  "id": "replace-with-skill-id",
+  "version": 1,
+  "name": "Replace with skill name",
+  "description": "Describe when this skill should be loaded.",
+  "prompt": "SKILL.md"
+}

@@ -1,0 +1,18 @@
+{
+  "id": "replaceWithToolId",
+  "kind": "regular",
+  "version": 1,
+  "description": "Describe exactly what the tool does.",
+  "risk": "readOnly",
+  "confirmation": "none",
+  "inputSchema": {
+    "type": "object",
+    "properties": {},
+    "additionalProperties": false
+  },
+  "outputSchema": {
+    "type": "object",
+    "properties": {},
+    "additionalProperties": false
+  }
+}

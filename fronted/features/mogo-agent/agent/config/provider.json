@@ -1,0 +1,9 @@
+{
+  "provider": "deepseek",
+  "displayModel": "DeepSeek V4.1 Flash",
+  "model": "deepseek-flash",
+  "baseUrl": "https://api.deepseek.com",
+  "requestFormat": "responses",
+  "apiKeySource": "userInput",
+  "chatCompletionsEnabled": false
+}
