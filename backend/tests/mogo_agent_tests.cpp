@@ -255,7 +255,7 @@ void testStreamingProviderResponse() {
         "event: response.created\ndata: {\"type\":\"response.created\",\"response\":{\"id\":\"response-stream\"}}\n\n",
         "event: response.output_text.delta\ndata: {\"type\":\"response.output_text.delta\",\"delta\":\"你",
         "好\"}\n\nevent: response.output_text.delta\ndata: {\"type\":\"response.output_text.delta\",\"delta\":\"！\"}\n\n",
-        "event: response.completed\ndata: {\"type\":\"response.completed\",\"response\":{\"id\":\"response-stream\",\"output_text\":\"你好！\"}}\n\n",
+        "event: response.completed\ndata: {\"type\":\"response.completed\",\"response\":{\"id\":\"response-stream\",\"status\":\"completed\",\"output_text\":\"你好！\"}}\n\n",
     };
     DeepSeekResponsesProvider provider(transport);
     AgentService service(provider, repository);
@@ -272,9 +272,13 @@ void testStreamingProviderResponse() {
     const auto request_json = nlohmann::json::parse(result.provider_turns.at(0).request_json);
     check(request_json.at("stream") == true,
           "Streaming Provider request must enable the Responses stream option");
-    const auto response_events = nlohmann::json::parse(result.provider_turns.at(0).response_json);
-    check(response_events.is_array() && response_events.size() == 4,
-          "Provider log must retain every streaming JSON event");
+    const auto final_response = nlohmann::json::parse(result.provider_turns.at(0).response_json);
+    check(final_response.is_object() && final_response.at("id") == "response-stream" &&
+              final_response.at("status") == "completed" &&
+              final_response.at("output_text") == "你好！",
+          "Provider log must retain the final completed response object");
+    check(!final_response.contains("type") && !final_response.contains("delta"),
+          "Provider log must not include SSE event envelopes or intermediate deltas");
 
     transport.response = {.status = 200, .body = R"({"id":"response-next","output_text":"继续回答"})"};
     service.createResponse("继续");
