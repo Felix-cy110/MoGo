@@ -15,6 +15,7 @@ import CategoriesScreen from '../src/screens/personal-finance/CategoriesScreen';
 import SettingsScreen from '../src/screens/SettingsScreen';
 import DataManagementScreen from '../src/screens/settings/DataManagementScreen';
 import InvestmentManagementScreen from '../src/screens/InvestmentManagementScreen';
+import MoGoAgentScreen from '../src/screens/MoGoAgentScreen';
 import { Action, LinkRow } from '../src/components/Primitives';
 
 let tree;
@@ -186,6 +187,34 @@ test('profile saves optional monthly income and uses a modal', async () => {
     expect.any(Array),
     expect.any(Object),
   );
+});
+
+test.each([
+  ['zh', 'light'],
+  ['en', 'dark'],
+])('MoGo Agent composer works in %s/%s', async (language, theme) => {
+  await render(<MoGoAgentScreen />, language, theme);
+  expect(JSON.stringify(tree.toJSON())).toContain(
+    i18n.t('mogoAgentWelcomeMessage'),
+  );
+
+  const input = tree.root
+    .findAllByType(TextInput)
+    .find(
+      item =>
+        item.props.accessibilityLabel === i18n.t('mogoAgentInputPlaceholder'),
+    );
+  const sendButton = () =>
+    tree.root.find(
+      item => item.props.accessibilityLabel === i18n.t('mogoAgentSend'),
+    );
+
+  expect(sendButton().props.disabled).toBe(true);
+  await act(async () => input.props.onChangeText('整理今天的计划'));
+  expect(sendButton().props.disabled).toBe(false);
+  await act(async () => sendButton().props.onPress());
+  expect(JSON.stringify(tree.toJSON())).toContain('整理今天的计划');
+  expect(input.props.value).toBe('');
 });
 
 test('finance uses shared rules, sorts Other last and edits by pressing an expense', async () => {
