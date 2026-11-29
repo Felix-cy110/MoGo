@@ -44,13 +44,13 @@ make dev-gui
 - Web：`http://localhost:3000`
 - API：`http://localhost:8080`
 
-财务 SQLite 数据库默认保存在 `backend/data/mogo.db`。用户资料独立保存在 `backend/data/user-profile.json`，只有主动保存才创建文件；本地明文保存，不进入 Git，不写入 SQLite。
+财务 SQLite 数据库默认保存在 `backend/data/mogo.db`。用户资料独立保存在 `backend/data/user-profile.json`。MoGo Agent API Key 独立保存在 `backend/data/mogo-agent-settings.json`；该凭据是本地明文文件，仅在用户主动保存后创建，不进入 Git，也不写入 SQLite。仓库只提交空值示例 `backend/features/mogo_agent/resources/config/credentials.json.example`。
 
 如需分别启动，也可以运行：
 
 ```bash
 make backend-build
-backend/build/dev/bin/mogo_backend --database backend/data/mogo.db --profile backend/data/user-profile.json
+backend/build/dev/bin/mogo_backend --database backend/data/mogo.db --profile backend/data/user-profile.json --agent-settings backend/data/mogo-agent-settings.json
 npm run dev:web
 ```
 

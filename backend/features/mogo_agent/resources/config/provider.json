@@ -4,6 +4,6 @@
   "model": "deepseek-flash",
   "baseUrl": "https://api.deepseek.com",
   "requestFormat": "responses",
-  "apiKeySource": "userInput",
+  "apiKeySource": "localAgentSettings",
   "chatCompletionsEnabled": false
 }

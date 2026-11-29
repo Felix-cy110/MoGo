@@ -10,6 +10,6 @@ Runtime 将按以下职责拆分实现：
 - `tool registry`：区分 native/regular Tool 并计算当前授权集合；
 - `agent loop`：处理模型输出、Tool 调用和后续 Responses 请求；
 - `provider port`：向 DeepSeek adapter 暴露稳定请求契约；
-- `credential port`：按请求获取用户输入的 API Key，不持久化凭证。
+- `settings repository`：在应用私有目录的专用 JSON 中读取、保存和清空 API Key；模型请求只接收用户输入，由 service 内部加载凭据。
 
 实现时不要把这些职责合并到单个大型 service 或 Hook 中。

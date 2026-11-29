@@ -39,10 +39,20 @@ test('native adapter keeps shared Hook method contracts without fetch', async ()
     'profile.saveProfile',
     '{"name":null,"monthlyIncomeCents":123456}',
   );
-  await apis.agent.createResponse({ apiKey: 'secret', input: '你好' });
+  await apis.agent.getSettings();
+  expect(bridge.execute).toHaveBeenLastCalledWith(
+    'agent.getSettings',
+    '{}',
+  );
+  await apis.agent.saveSettings('secret');
+  expect(bridge.execute).toHaveBeenLastCalledWith(
+    'agent.saveSettings',
+    '{"apiKey":"secret"}',
+  );
+  await apis.agent.createResponse({ input: '你好' });
   expect(bridge.execute).toHaveBeenLastCalledWith(
     'agent.createResponse',
-    '{"apiKey":"secret","input":"你好"}',
+    '{"input":"你好"}',
   );
 });
 

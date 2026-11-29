@@ -7,9 +7,9 @@
 - 官方基础地址：`https://api.deepseek.com`
 - 请求路径：`POST /responses`
 - 模型：`deepseek-flash`，当前展示为 DeepSeek V4.1 Flash
-- 凭证：用户手动输入，经平台 credential provider 注入
+- 凭证：用户手动输入，由 Agent settings repository 持久化后经 application service 注入
 - 禁止使用 Chat Completions 作为回退
-- API Key 由 Web 或 React Native 设置页保存在当前运行时内存中，并按请求传入；适配器不持久化凭证
+- Web 与 React Native 设置页通过同一 C++ service 读写应用私有目录中的专用 JSON；模型请求不携带 API Key，DeepSeek adapter 也不自行读写凭据文件
 
 Provider 只处理请求/响应转换、SSE 事件归一化和供应商错误映射，不负责决定加载哪个 Skill，也不直接执行 Tool。
 

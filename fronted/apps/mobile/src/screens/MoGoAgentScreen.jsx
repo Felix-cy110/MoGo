@@ -16,7 +16,7 @@ import { mogoAgentErrorKey } from '@mogo/mogo-agent-core';
 import { Label } from '../components/Primitives';
 import { usePreferences } from '../platform/PreferencesProvider';
 
-export default function MoGoAgentScreen({ apiKey = '', client }) {
+export default function MoGoAgentScreen({ client }) {
   const { t } = useTranslation();
   const { colors } = usePreferences();
   const [draft, setDraft] = useState('');
@@ -27,12 +27,6 @@ export default function MoGoAgentScreen({ apiKey = '', client }) {
   const send = async () => {
     const content = draft.trim();
     if (!content || busy) return;
-    if (!apiKey.trim()) {
-      Alert.alert(t('mogoAgentApiKeyRequired'), '', [{ text: t('confirm') }], {
-        cancelable: true,
-      });
-      return;
-    }
     setMessages(current => [
       ...current,
       { id: `${Date.now()}-${current.length}`, role: 'user', content },
@@ -40,7 +34,7 @@ export default function MoGoAgentScreen({ apiKey = '', client }) {
     setDraft('');
     setBusy(true);
     try {
-      const response = await client.createResponse({ apiKey, input: content });
+      const response = await client.createResponse({ input: content });
       setMessages(current => [
         ...current,
         {

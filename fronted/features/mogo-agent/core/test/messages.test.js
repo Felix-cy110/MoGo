@@ -22,14 +22,25 @@ test('sends Agent requests through the local backend contract', async () => {
     baseUrl: '/api',
     fetchImpl: async (url, options) => {
       calls.push([url, options]);
-      return { ok: true, json: async () => ({ id: 'response-1', text: '回答' }) };
+      return {
+        ok: true,
+        json: async () =>
+          url.endsWith('/agent/settings')
+            ? { apiKeyConfigured: true }
+            : { id: 'response-1', text: '回答' },
+      };
     },
   });
-  assert.deepEqual(await api.createResponse({ apiKey: 'secret', input: '你好' }), {
+  assert.deepEqual(await api.getSettings(), { apiKeyConfigured: true });
+  assert.equal(calls[0][0], '/api/agent/settings');
+  assert.deepEqual(await api.saveSettings('secret'), { apiKeyConfigured: true });
+  assert.equal(calls[1][0], '/api/agent/settings');
+  assert.deepEqual(JSON.parse(calls[1][1].body), { apiKey: 'secret' });
+  assert.deepEqual(await api.createResponse({ input: '你好' }), {
     id: 'response-1',
     text: '回答',
   });
-  assert.equal(calls[0][0], '/api/agent/responses');
-  assert.deepEqual(JSON.parse(calls[0][1].body), { apiKey: 'secret', input: '你好' });
+  assert.equal(calls[2][0], '/api/agent/responses');
+  assert.deepEqual(JSON.parse(calls[2][1].body), { input: '你好' });
   assert.equal(mogoAgentErrorKey({ code: 'MOGO_AGENT_EMPTY_RESPONSE' }), 'mogoAgentEmptyResponse');
 });

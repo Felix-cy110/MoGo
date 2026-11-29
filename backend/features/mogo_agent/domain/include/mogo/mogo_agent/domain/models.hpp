@@ -5,6 +5,14 @@
 
 namespace mogo::mogo_agent {
 
+struct AgentSettings {
+    std::string api_key;
+};
+
+struct AgentSettingsStatus {
+    bool api_key_configured{};
+};
+
 struct ResponseRequest {
     std::string api_key;
     std::string input;

@@ -10,7 +10,7 @@ import { NoticeDialog } from '../../components/NoticeDialog';
 
 const mogoAgentClient = createMoGoAgentApi({ baseUrl: '/api' });
 
-export function MoGoAgentScreen({ apiKey, onBack, onOpenProfile, onOpenSettings, client = mogoAgentClient }) {
+export function MoGoAgentScreen({ onBack, onOpenProfile, onOpenSettings, client = mogoAgentClient }) {
   const { t, i18n } = useTranslation();
   const [draft, setDraft] = useState('');
   const [messages, setMessages] = useState([]);
@@ -27,16 +27,12 @@ export function MoGoAgentScreen({ apiKey, onBack, onOpenProfile, onOpenSettings,
     event.preventDefault();
     const content = draft.trim();
     if (!content || busy) return;
-    if (!apiKey?.trim()) {
-      setNoticeKey('mogoAgentApiKeyRequired');
-      return;
-    }
     const userMessage = { id: crypto.randomUUID(), role: 'user', content };
     setMessages(current => [...current, userMessage]);
     setDraft('');
     setBusy(true);
     try {
-      const response = await client.createResponse({ apiKey, input: content });
+      const response = await client.createResponse({ input: content });
       setMessages(current => [
         ...current,
         { id: response.id || crypto.randomUUID(), role: 'assistant', content: response.text },

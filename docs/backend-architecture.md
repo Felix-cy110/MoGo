@@ -89,6 +89,15 @@ V001 在事务中创建个人财务表、索引和默认数据。迁移 SQL 的�
 - 文件损坏或版本不受支持时返回明确错误，不自动清空或覆盖原文件；页面加载失败时禁止保存，提供重试入口。
 - JSON 是本机明文文件，不上传到远程服务，也不提供加密存储。原子替换防止进程中断留下半写入的目标文件，不等同于断电后的磁盘持久性保证。
 
+## MoGo Agent 凭据
+
+DeepSeek API Key 不写入 SQLite、用户资料或前端存储。桌面入口默认保存到 `backend/data/mogo-agent-settings.json`，可通过 `--agent-settings <path>` 指定；手机端使用平台传入的应用私有目录下的 `mogo-agent-settings.json`。
+
+- 文件使用 `schemaVersion: 1` 和 `apiKey` 字符串；空字符串表示清除凭据。
+- 文件按用户要求采用明文 JSON，限制为当前用户读写，并通过同目录临时文件原子替换。
+- 真实文件和临时文件不进入 Git；仓库只保留空值的 `credentials.json.example`。
+- Web 与 React Native 只通过 C++ settings service 写入凭据；读取接口只返回是否已配置，不返回完整 Key。模型请求只发送输入内容，由后端内部读取 API Key。
+
 ## RN 原生适配
 
 - `MOGO_ENABLE_NATIVE` 构建 `mogo_native_core`，不依赖 RN/libhv；`NativeCore` 负责组装启用的 repository/service，命令按 feature 拆分。

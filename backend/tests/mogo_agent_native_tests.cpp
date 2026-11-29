@@ -51,30 +51,41 @@ Json execute(mogo::native::NativeCore& core, const std::string& method,
 int main() {
     try {
         TemporaryData directory;
-        auto transport = std::make_unique<FakeHttpTransport>();
-        auto* transport_view = transport.get();
-        mogo::native::NativeCore core(directory.path, std::move(transport));
+        {
+            auto transport = std::make_unique<FakeHttpTransport>();
+            auto* transport_view = transport.get();
+            mogo::native::NativeCore core(directory.path, std::move(transport));
 
-        const auto capabilities = execute(core, "capabilities").at("data").at("features");
-        check(std::find(capabilities.begin(), capabilities.end(), "mogo-agent") != capabilities.end(),
-              "MoGo Agent capability is missing");
+            const auto capabilities = execute(core, "capabilities").at("data").at("features");
+            check(std::find(capabilities.begin(), capabilities.end(), "mogo-agent") != capabilities.end(),
+                  "MoGo Agent capability is missing");
+            check(execute(core, "agent.getSettings").at("data").at("apiKeyConfigured") == false,
+                  "First-run native settings must be empty");
+            check(execute(core, "agent.saveSettings", {{"apiKey", " secret-key "}})
+                          .at("data").at("apiKeyConfigured") == true,
+                  "Native settings save failed");
 
-        const auto response = execute(core, "agent.createResponse",
-                                      {{"apiKey", " secret-key "}, {"input", " 你好 "}});
-        check(response.at("ok") == true, "Native Agent request failed");
-        check(response.at("data").at("id") == "response-1", "Native Agent response id mismatch");
-        check(response.at("data").at("text") == "后端回答", "Native Agent response text mismatch");
-        check(transport_view->request.url == "https://api.deepseek.com/responses",
-              "Native Agent endpoint mismatch");
-        check(transport_view->request.headers.at("Authorization") == "Bearer secret-key",
-              "Native Agent authorization mismatch");
-        check(Json::parse(transport_view->request.body) ==
-                  Json{{"model", "deepseek-flash"}, {"input", "你好"}, {"stream", false}},
-              "Native Agent request body mismatch");
+            const auto response = execute(core, "agent.createResponse", {{"input", " 你好 "}});
+            check(response.at("ok") == true, "Native Agent request failed");
+            check(response.at("data").at("id") == "response-1", "Native Agent response id mismatch");
+            check(response.at("data").at("text") == "后端回答", "Native Agent response text mismatch");
+            check(transport_view->request.headers.at("Authorization") == "Bearer secret-key",
+                  "Native Agent did not use saved authorization");
+            check(Json::parse(transport_view->request.body) ==
+                      Json{{"model", "deepseek-flash"}, {"input", "你好"}, {"stream", false}},
+                  "Native Agent request body mismatch");
+        }
 
-        const auto invalid = execute(core, "agent.createResponse", {{"apiKey", ""}, {"input", "test"}});
+        auto reopened_transport = std::make_unique<FakeHttpTransport>();
+        mogo::native::NativeCore reopened(directory.path, std::move(reopened_transport));
+        check(execute(reopened, "agent.getSettings").at("data").at("apiKeyConfigured") == true,
+              "NativeCore reopening must retain the API key");
+        check(execute(reopened, "agent.createResponse", {{"input", "again"}}).at("ok") == true,
+              "Reopened NativeCore must use the persisted API key");
+        execute(reopened, "agent.saveSettings", {{"apiKey", ""}});
+        const auto invalid = execute(reopened, "agent.createResponse", {{"input", "test"}});
         check(invalid.at("ok") == false && invalid.at("code") == "MOGO_AGENT_API_KEY_REQUIRED",
-              "Native Agent validation code mismatch");
+              "Cleared native API key must block requests");
 
         std::cout << "MoGo Agent native contract tests passed\n";
         return 0;

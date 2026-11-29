@@ -9,6 +9,9 @@ endif()
 if(MOGO_FEATURE_USER_PROFILE)
   target_link_libraries(mogo_backend PRIVATE mogo_user_profile_json)
 endif()
+if(MOGO_FEATURE_MOGO_AGENT)
+  target_link_libraries(mogo_backend PRIVATE mogo_agent_json)
+endif()
 
 set_target_properties(mogo_backend PROPERTIES
   RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/bin"
