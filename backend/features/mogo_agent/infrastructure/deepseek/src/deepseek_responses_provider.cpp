@@ -41,6 +41,24 @@ std::string outputText(const Json& body) {
     return result;
 }
 
+const char* roleName(AgentMessageRole role) {
+    switch (role) {
+        case AgentMessageRole::user:
+            return "user";
+        case AgentMessageRole::assistant:
+            return "assistant";
+    }
+    return "user";
+}
+
+Json inputJson(const std::vector<AgentMessage>& messages) {
+    auto input = Json::array();
+    for (const auto& message : messages) {
+        input.push_back({{"role", roleName(message.role)}, {"content", message.content}});
+    }
+    return input;
+}
+
 }  // namespace
 
 DeepSeekResponsesProvider::DeepSeekResponsesProvider(HttpTransport& transport, DeepSeekSettings settings)
@@ -55,7 +73,9 @@ AgentResponse DeepSeekResponsesProvider::createResponse(const ResponseRequest& r
                 {"Authorization", "Bearer " + request.api_key},
                 {"Content-Type", "application/json"},
             },
-            .body = Json{{"model", settings_.model}, {"input", request.input}, {"stream", false}}.dump(),
+            .body = Json{{"model", settings_.model},
+                         {"input", inputJson(request.input)},
+                         {"stream", false}}.dump(),
         });
     } catch (const ApplicationError&) {
         throw;
