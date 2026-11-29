@@ -51,9 +51,15 @@ export const createMoGoAgentApi = (options = {}) => {
       const chunk = await reader.read();
       if (chunk.done) break;
       events.push(decoder.decode(chunk.value, { stream: true }));
+      if (streamError || result) {
+        reader.cancel().catch(() => {});
+        break;
+      }
     }
-    events.push(decoder.decode());
-    events.finish();
+    if (!streamError && !result) {
+      events.push(decoder.decode());
+      events.finish();
+    }
     if (streamError) throw streamError;
     if (!result) throw new ApiError('MOGO_AGENT_REQUEST_FAILED', 'Streaming response ended unexpectedly', response.status);
     return result;

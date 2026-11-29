@@ -97,6 +97,7 @@ test('streams Agent response deltas and returns the completed Provider trace', a
     'ta\ndata: {"text":"好"}\n\nevent: complete\ndata: {"id":"response-1","text":"你好","providerTurns":[]}\n\n',
   ].map(value => new TextEncoder().encode(value));
   let index = 0;
+  let cancelled = false;
   const deltas = [];
   const api = createMoGoAgentApi({
     baseUrl: '/api',
@@ -105,11 +106,13 @@ test('streams Agent response deltas and returns the completed Provider trace', a
       status: 200,
       body: {
         getReader: () => ({
-          read: async () => (
-            index < encoded.length
-              ? { done: false, value: encoded[index++] }
-              : { done: true }
-          ),
+          read: async () => {
+            if (index < encoded.length) return { done: false, value: encoded[index++] };
+            throw new Error('stream should not be read after the complete event');
+          },
+          cancel: async () => {
+            cancelled = true;
+          },
         }),
       },
     }),
@@ -121,6 +124,7 @@ test('streams Agent response deltas and returns the completed Provider trace', a
   });
 
   assert.deepEqual(deltas, ['你', '好']);
+  assert.equal(cancelled, true);
   assert.deepEqual(response, {
     id: 'response-1',
     text: '你好',
