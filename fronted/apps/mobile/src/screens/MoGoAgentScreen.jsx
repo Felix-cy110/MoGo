@@ -1,5 +1,7 @@
 import React, { useState } from 'react';
 import {
+  ActivityIndicator,
+  Alert,
   KeyboardAvoidingView,
   Platform,
   Pressable,
@@ -10,24 +12,50 @@ import {
 } from 'react-native';
 import Svg, { Path } from 'react-native-svg';
 import { useTranslation } from 'react-i18next';
+import { mogoAgentErrorKey } from '@mogo/mogo-agent-core';
 import { Label } from '../components/Primitives';
 import { usePreferences } from '../platform/PreferencesProvider';
 
-export default function MoGoAgentScreen() {
+export default function MoGoAgentScreen({ apiKey = '', client }) {
   const { t } = useTranslation();
   const { colors } = usePreferences();
   const [draft, setDraft] = useState('');
   const [messages, setMessages] = useState([]);
-  const canSend = draft.trim().length > 0;
+  const [busy, setBusy] = useState(false);
+  const canSend = draft.trim().length > 0 && !busy;
 
-  const send = () => {
+  const send = async () => {
     const content = draft.trim();
-    if (!content) return;
+    if (!content || busy) return;
+    if (!apiKey.trim()) {
+      Alert.alert(t('mogoAgentApiKeyRequired'), '', [{ text: t('confirm') }], {
+        cancelable: true,
+      });
+      return;
+    }
     setMessages(current => [
       ...current,
-      { id: `${Date.now()}-${current.length}`, content },
+      { id: `${Date.now()}-${current.length}`, role: 'user', content },
     ]);
     setDraft('');
+    setBusy(true);
+    try {
+      const response = await client.createResponse({ apiKey, input: content });
+      setMessages(current => [
+        ...current,
+        {
+          id: response.id || `${Date.now()}-${current.length}`,
+          role: 'assistant',
+          content: response.text,
+        },
+      ]);
+    } catch (error) {
+      Alert.alert(t(mogoAgentErrorKey(error)), '', [{ text: t('confirm') }], {
+        cancelable: true,
+      });
+    } finally {
+      setBusy(false);
+    }
   };
 
   return (
@@ -47,7 +75,16 @@ export default function MoGoAgentScreen() {
             {messages.map(message => (
               <View
                 key={message.id}
-                style={[styles.message, { backgroundColor: colors.surface }]}
+                style={[
+                  styles.message,
+                  message.role === 'user'
+                    ? styles.userMessage
+                    : styles.assistantMessage,
+                  {
+                    backgroundColor: colors.surface,
+                    borderColor: colors.line,
+                  },
+                ]}
               >
                 <Label>{message.content}</Label>
               </View>
@@ -97,19 +134,23 @@ export default function MoGoAgentScreen() {
               { opacity: !canSend ? 0.28 : pressed ? 0.65 : 1 },
             ]}
           >
-            <Svg
-              width={18}
-              height={18}
-              viewBox="0 0 24 24"
-              fill="none"
-              stroke={colors.background}
-              strokeWidth={2}
-              strokeLinecap="round"
-              strokeLinejoin="round"
-            >
-              <Path d="m5 12 7-7 7 7" />
-              <Path d="M12 19V5" />
-            </Svg>
+            {busy ? (
+              <ActivityIndicator size="small" color={colors.background} />
+            ) : (
+              <Svg
+                width={18}
+                height={18}
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke={colors.background}
+                strokeWidth={2}
+                strokeLinecap="round"
+                strokeLinejoin="round"
+              >
+                <Path d="m5 12 7-7 7 7" />
+                <Path d="M12 19V5" />
+              </Svg>
+            )}
           </Pressable>
         </View>
       </View>
@@ -131,12 +172,13 @@ const styles = StyleSheet.create({
   },
   messages: { gap: 12 },
   message: {
-    alignSelf: 'flex-end',
     maxWidth: '82%',
     paddingHorizontal: 12,
     paddingVertical: 9,
     borderRadius: 8,
   },
+  userMessage: { alignSelf: 'flex-end' },
+  assistantMessage: { alignSelf: 'flex-start', borderWidth: 1 },
   welcome: {
     alignSelf: 'center',
     maxWidth: 320,

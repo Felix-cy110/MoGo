@@ -75,7 +75,11 @@ test.each([
     const navigate = jest.fn();
     await render(
       <HomeScreen
-        features={['personal-finance', 'investment-management']}
+        features={[
+          'personal-finance',
+          'investment-management',
+          'mogo-agent',
+        ]}
         navigate={navigate}
       />,
       language,
@@ -193,7 +197,17 @@ test.each([
   ['zh', 'light'],
   ['en', 'dark'],
 ])('MoGo Agent composer works in %s/%s', async (language, theme) => {
-  await render(<MoGoAgentScreen />, language, theme);
+  const client = {
+    createResponse: jest.fn(async ({ apiKey, input }) => ({
+      id: 'response-1',
+      text: `${apiKey}:${input}:回答`,
+    })),
+  };
+  await render(
+    <MoGoAgentScreen apiKey="test-key" client={client} />,
+    language,
+    theme,
+  );
   expect(JSON.stringify(tree.toJSON())).toContain(
     i18n.t('mogoAgentWelcomeMessage'),
   );
@@ -213,8 +227,49 @@ test.each([
   await act(async () => input.props.onChangeText('整理今天的计划'));
   expect(sendButton().props.disabled).toBe(false);
   await act(async () => sendButton().props.onPress());
+  expect(client.createResponse).toHaveBeenCalledWith({
+    apiKey: 'test-key',
+    input: '整理今天的计划',
+  });
   expect(JSON.stringify(tree.toJSON())).toContain('整理今天的计划');
+  expect(JSON.stringify(tree.toJSON())).toContain('test-key:整理今天的计划:回答');
   expect(input.props.value).toBe('');
+});
+
+test('MoGo Agent requires an API Key before sending', async () => {
+  const client = {
+    createResponse: jest.fn(),
+  };
+  await render(<MoGoAgentScreen client={client} />);
+  const input = tree.root.findByProps({
+    accessibilityLabel: i18n.t('mogoAgentInputPlaceholder'),
+  });
+  await act(async () => input.props.onChangeText('你好'));
+  const send = tree.root.find(
+    item => item.props.accessibilityLabel === i18n.t('mogoAgentSend'),
+  );
+  await act(async () => send.props.onPress());
+  expect(client.createResponse).not.toHaveBeenCalled();
+  expect(Alert.alert).toHaveBeenLastCalledWith(
+    i18n.t('mogoAgentApiKeyRequired'),
+    '',
+    expect.any(Array),
+    expect.any(Object),
+  );
+});
+
+test('mobile settings edits the in-memory MoGo Agent API Key', async () => {
+  const onApiKeyChange = jest.fn();
+  await render(
+    <SettingsScreen apiKey="current-key" onApiKeyChange={onApiKeyChange} />,
+  );
+  const input = tree.root.findByProps({
+    accessibilityLabel: i18n.t('mogoAgentApiKey'),
+  });
+  expect(input.props.value).toBe('current-key');
+  expect(input.props.secureTextEntry).toBe(true);
+  await act(async () => input.props.onChangeText('next-key'));
+  expect(onApiKeyChange).toHaveBeenCalledWith('next-key');
 });
 
 test('finance uses shared rules, sorts Other last and edits by pressing an expense', async () => {
@@ -456,7 +511,9 @@ test('navigation honors native capabilities and returns from investment settings
   await render(
     <AppNavigator
       apis={{
-        capabilities: async () => ({ features: ['investment-management'] }),
+        capabilities: async () => ({
+          features: ['investment-management', 'mogo-agent'],
+        }),
         investment: { listTargets: async () => [] },
       }}
     />,

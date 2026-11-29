@@ -13,7 +13,8 @@ Pod::Spec.new do |s|
   backend = File.realpath(File.join(__dir__, '../../../../backend'))
   s.pod_target_xcconfig = {
     'CLANG_CXX_LANGUAGE_STANDARD' => 'c++20',
-    'HEADER_SEARCH_PATHS' => '$(inherited) "' + backend + '/transports/native/include"'
+    'HEADER_SEARCH_PATHS' => '$(inherited) "' + backend + '/transports/native/include" "' +
+      backend + '/features/mogo_agent/infrastructure/deepseek/include"'
   }
   s.dependency 'MoGoCore'
   install_modules_dependencies(s)

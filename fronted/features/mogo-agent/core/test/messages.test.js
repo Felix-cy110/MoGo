@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { mogoAgentMessages } from '../src/index.js';
+import { createMoGoAgentApi, mogoAgentErrorKey, mogoAgentMessages } from '../src/index.js';
 
 test('keeps MoGo Agent messages aligned across supported languages', () => {
   assert.deepEqual(
@@ -14,4 +14,22 @@ test('keeps MoGo Agent messages aligned across supported languages', () => {
       ),
     );
   }
+});
+
+test('sends Agent requests through the local backend contract', async () => {
+  const calls = [];
+  const api = createMoGoAgentApi({
+    baseUrl: '/api',
+    fetchImpl: async (url, options) => {
+      calls.push([url, options]);
+      return { ok: true, json: async () => ({ id: 'response-1', text: '回答' }) };
+    },
+  });
+  assert.deepEqual(await api.createResponse({ apiKey: 'secret', input: '你好' }), {
+    id: 'response-1',
+    text: '回答',
+  });
+  assert.equal(calls[0][0], '/api/agent/responses');
+  assert.deepEqual(JSON.parse(calls[0][1].body), { apiKey: 'secret', input: '你好' });
+  assert.equal(mogoAgentErrorKey({ code: 'MOGO_AGENT_EMPTY_RESPONSE' }), 'mogoAgentEmptyResponse');
 });

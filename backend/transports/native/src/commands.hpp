@@ -26,3 +26,10 @@ namespace mogo::native {
 nlohmann::json investmentCommand(investment::InvestmentService&, const std::string&, const nlohmann::json&);
 }
 #endif
+
+#ifdef MOGO_FEATURE_MOGO_AGENT
+#include "mogo/mogo_agent/application/agent_service.hpp"
+namespace mogo::native {
+nlohmann::json mogoAgentCommand(mogo_agent::AgentService&, const std::string&, const nlohmann::json&);
+}
+#endif

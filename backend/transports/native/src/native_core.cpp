@@ -14,6 +14,11 @@
 #ifdef MOGO_FEATURE_INVESTMENT_MANAGEMENT
 #include "mogo/investment/sqlite/sqlite_repository.hpp"
 #endif
+#ifdef MOGO_FEATURE_MOGO_AGENT
+#include "mogo/mogo_agent/application/agent_service.hpp"
+#include "mogo/mogo_agent/deepseek/deepseek_responses_provider.hpp"
+#include "mogo/mogo_agent/deepseek/http_transport.hpp"
+#endif
 
 namespace mogo::native {
 using Json = nlohmann::json;
@@ -35,7 +40,20 @@ struct NativeCore::Impl {
     std::unique_ptr<user_profile::JsonProfileRepository> profile_repository;
     std::unique_ptr<user_profile::ProfileService> profile;
 #endif
-    explicit Impl(const std::filesystem::path& data_directory) : directory(data_directory) {
+#ifdef MOGO_FEATURE_MOGO_AGENT
+    std::unique_ptr<mogo_agent::HttpTransport> agent_http_transport;
+    std::unique_ptr<mogo_agent::DeepSeekResponsesProvider> agent_provider;
+    std::unique_ptr<mogo_agent::AgentService> agent;
+#endif
+    explicit Impl(const std::filesystem::path& data_directory
+#ifdef MOGO_FEATURE_MOGO_AGENT
+        , std::unique_ptr<mogo_agent::HttpTransport> transport
+#endif
+    ) : directory(data_directory)
+#ifdef MOGO_FEATURE_MOGO_AGENT
+        , agent_http_transport(std::move(transport))
+#endif
+    {
         if (directory.empty() || !directory.is_absolute()) {
             throw std::invalid_argument("Private absolute directory required");
         }
@@ -60,6 +78,12 @@ struct NativeCore::Impl {
 #endif
 #ifdef MOGO_FEATURE_DATA_BACKUP
         backup = std::make_unique<data_backup::LocalBackupService>(directory / "mogo.db", directory / "user-profile.json");
+#endif
+#ifdef MOGO_FEATURE_MOGO_AGENT
+        if (agent_http_transport) {
+            agent_provider = std::make_unique<mogo_agent::DeepSeekResponsesProvider>(*agent_http_transport);
+            agent = std::make_unique<mogo_agent::AgentService>(*agent_provider);
+        }
 #endif
     }
 
@@ -93,6 +117,9 @@ struct NativeCore::Impl {
 #ifdef MOGO_FEATURE_DATA_BACKUP
             features.push_back("data-backup");
 #endif
+#ifdef MOGO_FEATURE_MOGO_AGENT
+            if (agent) features.push_back("mogo-agent");
+#endif
             return {{"features", features}};
         }
 #ifdef MOGO_FEATURE_PERSONAL_FINANCE
@@ -111,10 +138,21 @@ struct NativeCore::Impl {
             return result;
         }
 #endif
+#ifdef MOGO_FEATURE_MOGO_AGENT
+        if (method.starts_with("agent.") && agent) return mogoAgentCommand(*agent, method.substr(6), payload);
+#endif
         throw ApplicationError(400, "FEATURE_UNAVAILABLE", "Unknown or disabled native operation");
     }
 };
-NativeCore::NativeCore(const std::filesystem::path& directory) : impl_(std::make_unique<Impl>(directory)) {}
+NativeCore::NativeCore(const std::filesystem::path& directory
+#ifdef MOGO_FEATURE_MOGO_AGENT
+    , std::unique_ptr<mogo_agent::HttpTransport> agent_http_transport
+#endif
+) : impl_(std::make_unique<Impl>(directory
+#ifdef MOGO_FEATURE_MOGO_AGENT
+    , std::move(agent_http_transport)
+#endif
+)) {}
 NativeCore::~NativeCore() = default;
 std::string NativeCore::execute(const std::string& method, const std::string& payload) {
     try {

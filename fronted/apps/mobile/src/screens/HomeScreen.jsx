@@ -31,7 +31,7 @@ export default function HomeScreen({ navigate, features }) {
       description: t('investmentManagementFeatureDescription'),
       onPress: () => navigate('investmentManagement'),
     },
-    {
+    features.includes('mogo-agent') && {
       key: 'mogoAgent',
       icon: 'agent',
       title: t('mogoAgentFeatureName'),

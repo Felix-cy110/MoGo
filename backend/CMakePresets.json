@@ -10,6 +10,7 @@
         "CMAKE_BUILD_TYPE": "Debug",
         "MOGO_FEATURE_PERSONAL_FINANCE": "ON",
         "MOGO_FEATURE_USER_PROFILE": "ON",
+        "MOGO_FEATURE_MOGO_AGENT": "ON",
         "MOGO_ENABLE_HTTP": "ON",
         "MOGO_BUILD_TESTS": "ON"
       }
@@ -23,6 +24,7 @@
         "CMAKE_BUILD_TYPE": "Release",
         "MOGO_FEATURE_PERSONAL_FINANCE": "ON",
         "MOGO_FEATURE_USER_PROFILE": "ON",
+        "MOGO_FEATURE_MOGO_AGENT": "ON",
         "MOGO_ENABLE_HTTP": "OFF",
         "MOGO_BUILD_TESTS": "OFF",
         "MOGO_ENABLE_NATIVE": "ON"

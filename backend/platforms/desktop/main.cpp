@@ -19,6 +19,12 @@
 #include "mogo/http/investment_http_routes.hpp"
 #include "mogo/investment/sqlite/sqlite_repository.hpp"
 #endif
+#ifdef MOGO_FEATURE_MOGO_AGENT
+#include "mogo/http/mogo_agent_http_routes.hpp"
+#include "mogo/mogo_agent/application/agent_service.hpp"
+#include "mogo/mogo_agent/deepseek/deepseek_responses_provider.hpp"
+#include "mogo/mogo_agent/libhv/libhv_http_transport.hpp"
+#endif
 #include <atomic>
 #include <chrono>
 #include <csignal>
@@ -92,6 +98,13 @@ int main(int argc, char** argv) {
         mogo::investment::InvestmentService investment_service(investment_repository);
         mogo::http::InvestmentHttpRoutes investment_routes(investment_service);
         investment_routes.registerRoutes(router);
+#endif
+#ifdef MOGO_FEATURE_MOGO_AGENT
+        mogo::mogo_agent::LibhvHttpTransport agent_http_transport;
+        mogo::mogo_agent::DeepSeekResponsesProvider agent_provider(agent_http_transport);
+        mogo::mogo_agent::AgentService agent_service(agent_provider);
+        mogo::http::MoGoAgentHttpRoutes agent_routes(agent_service);
+        agent_routes.registerRoutes(router);
 #endif
         hlog_set_handler(stdout_logger);
         hv::HttpServer server(&router);

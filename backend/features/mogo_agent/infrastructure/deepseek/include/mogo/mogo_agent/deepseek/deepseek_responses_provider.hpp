@@ -1,0 +1,25 @@
+#pragma once
+
+#include "mogo/mogo_agent/application/model_provider.hpp"
+#include "mogo/mogo_agent/deepseek/http_transport.hpp"
+
+#include <string>
+
+namespace mogo::mogo_agent {
+
+struct DeepSeekSettings {
+    std::string endpoint{"https://api.deepseek.com/responses"};
+    std::string model{"deepseek-flash"};
+};
+
+class DeepSeekResponsesProvider final : public ModelProvider {
+public:
+    explicit DeepSeekResponsesProvider(HttpTransport& transport, DeepSeekSettings settings = {});
+    AgentResponse createResponse(const ResponseRequest& request) override;
+
+private:
+    HttpTransport& transport_;
+    DeepSeekSettings settings_;
+};
+
+}  // namespace mogo::mogo_agent

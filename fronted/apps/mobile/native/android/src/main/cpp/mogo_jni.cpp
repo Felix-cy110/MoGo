@@ -1,5 +1,9 @@
 #include "mogo/native/native_core.hpp"
+#ifdef MOGO_FEATURE_MOGO_AGENT
+#include "mogo/mogo_agent/deepseek/http_transport.hpp"
+#endif
 #include <jni.h>
+#include <memory>
 #include <stdexcept>
 #include <string>
 
@@ -29,10 +33,76 @@ jstring javaString(JNIEnv* env, const std::string& value) {
 void fail(JNIEnv* env) {
     if (!env->ExceptionCheck()) env->ThrowNew(env->FindClass("java/lang/IllegalStateException"), "Native storage failed");
 }
+
+#ifdef MOGO_FEATURE_MOGO_AGENT
+class AndroidHttpTransport final : public mogo::mogo_agent::HttpTransport {
+public:
+    AndroidHttpTransport(JNIEnv* env, jobject module) {
+        if (env->GetJavaVM(&vm_) != JNI_OK) throw std::runtime_error("Java VM is unavailable");
+        module_ = env->NewGlobalRef(module);
+        if (!module_) throw std::runtime_error("Native module reference failed");
+    }
+
+    ~AndroidHttpTransport() override {
+        JNIEnv* env = nullptr;
+        bool attached = false;
+        if (vm_->GetEnv(reinterpret_cast<void**>(&env), JNI_VERSION_1_6) != JNI_OK) {
+            if (vm_->AttachCurrentThread(&env, nullptr) != JNI_OK) return;
+            attached = true;
+        }
+        env->DeleteGlobalRef(module_);
+        if (attached) vm_->DetachCurrentThread();
+    }
+
+    mogo::mogo_agent::HttpResponse post(const mogo::mogo_agent::HttpRequest& request) override {
+        JNIEnv* env = nullptr;
+        if (vm_->GetEnv(reinterpret_cast<void**>(&env), JNI_VERSION_1_6) != JNI_OK) {
+            throw std::runtime_error("HTTP transport thread is not attached");
+        }
+        const auto authorization = request.headers.find("Authorization");
+        if (authorization == request.headers.end()) throw std::runtime_error("Authorization is missing");
+        auto module_class = env->GetObjectClass(module_);
+        auto method = env->GetMethodID(module_class, "performHttpRequest",
+            "(Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;)Ljava/lang/String;");
+        if (!method) {
+            env->DeleteLocalRef(module_class);
+            throw std::runtime_error("HTTP bridge is unavailable");
+        }
+        auto url = javaString(env, request.url);
+        auto header = javaString(env, authorization->second);
+        auto body = javaString(env, request.body);
+        auto raw = static_cast<jstring>(env->CallObjectMethod(module_, method, url, header, body));
+        env->DeleteLocalRef(url);
+        env->DeleteLocalRef(header);
+        env->DeleteLocalRef(body);
+        env->DeleteLocalRef(module_class);
+        if (env->ExceptionCheck() || !raw) {
+            env->ExceptionClear();
+            throw std::runtime_error("HTTP request failed");
+        }
+        const auto response = utf8(env, raw);
+        env->DeleteLocalRef(raw);
+        const auto separator = response.find('\n');
+        if (separator == std::string::npos) throw std::runtime_error("Invalid HTTP response envelope");
+        return {.status = std::stoi(response.substr(0, separator)), .body = response.substr(separator + 1)};
+    }
+
+private:
+    JavaVM* vm_{};
+    jobject module_{};
+};
+#endif
 }
 extern "C" JNIEXPORT jlong JNICALL
-Java_com_mogo_nativecore_MoGoNativeModule_nativeCreate(JNIEnv* env, jobject, jstring directory) {
-    try { return reinterpret_cast<jlong>(new mogo::native::NativeCore(utf8(env, directory))); }
+Java_com_mogo_nativecore_MoGoNativeModule_nativeCreate(JNIEnv* env, jobject module, jstring directory) {
+    try {
+        return reinterpret_cast<jlong>(new mogo::native::NativeCore(
+            utf8(env, directory)
+#ifdef MOGO_FEATURE_MOGO_AGENT
+            , std::make_unique<AndroidHttpTransport>(env, module)
+#endif
+        ));
+    }
     catch (...) { fail(env); return 0; }
 }
 extern "C" JNIEXPORT jstring JNICALL

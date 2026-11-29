@@ -51,6 +51,9 @@ export const createNativeApis = bridge => {
       getProfile: () => call('profile.getProfile'),
       saveProfile: payload => call('profile.saveProfile', payload),
     }),
+    agent: Object.freeze({
+      createResponse: payload => call('agent.createResponse', payload),
+    }),
     backup: Object.freeze({
       exportData: password => call('backup.exportData', { password }),
       importData: payload => call('backup.importData', payload),
