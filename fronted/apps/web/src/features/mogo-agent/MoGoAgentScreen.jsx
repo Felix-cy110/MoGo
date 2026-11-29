@@ -35,7 +35,7 @@ export function MoGoAgentScreen({ onBack, onOpenProfile, onOpenSettings, client 
       {
         id: turnId,
         input: content,
-        providerInput: null,
+        providerTurns: null,
         output: null,
         status: 'pending',
       },
@@ -48,7 +48,7 @@ export function MoGoAgentScreen({ onBack, onOpenProfile, onOpenSettings, client 
         turn.id === turnId
           ? {
             ...turn,
-            providerInput: response.providerInput,
+            providerTurns: response.providerTurns,
             output: response.text,
             status: 'complete',
           }

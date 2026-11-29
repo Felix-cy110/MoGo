@@ -105,7 +105,7 @@ ApplicationError responseError(int status) {
 DeepSeekResponsesProvider::DeepSeekResponsesProvider(HttpTransport& transport, DeepSeekSettings settings)
     : transport_(transport), settings_(std::move(settings)) {}
 
-AgentResponse DeepSeekResponsesProvider::createResponse(const ResponseRequest& request) {
+ProviderCallResult DeepSeekResponsesProvider::createResponse(const ResponseRequest& request) {
     const HttpRequest http_request{
         .url = settings_.endpoint,
         .headers = {
@@ -150,7 +150,13 @@ AgentResponse DeepSeekResponsesProvider::createResponse(const ResponseRequest& r
 
     std::optional<std::string> id;
     if (body.contains("id") && body.at("id").is_string()) id = body.at("id").get<std::string>();
-    return {.id = std::move(id), .text = text};
+    return {
+        .response = {.id = std::move(id), .text = text},
+        .turn = {
+            .request_json = http_request.body,
+            .response_json = response.body,
+        },
+    };
 }
 
 }  // namespace mogo::mogo_agent

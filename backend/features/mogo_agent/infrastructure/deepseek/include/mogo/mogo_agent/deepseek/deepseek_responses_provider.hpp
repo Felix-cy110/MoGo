@@ -18,7 +18,7 @@ struct DeepSeekSettings {
 class DeepSeekResponsesProvider final : public ModelProvider {
 public:
     explicit DeepSeekResponsesProvider(HttpTransport& transport, DeepSeekSettings settings = {});
-    AgentResponse createResponse(const ResponseRequest& request) override;
+    ProviderCallResult createResponse(const ResponseRequest& request) override;
 
 private:
     HttpTransport& transport_;

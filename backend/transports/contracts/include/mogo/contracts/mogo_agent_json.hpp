@@ -8,16 +8,6 @@
 
 namespace mogo::contracts::mogo_agent {
 
-inline const char* messageRole(::mogo::mogo_agent::AgentMessageRole role) {
-    switch (role) {
-        case ::mogo::mogo_agent::AgentMessageRole::user:
-            return "user";
-        case ::mogo::mogo_agent::AgentMessageRole::assistant:
-            return "assistant";
-    }
-    return "user";
-}
-
 template <typename Json>
 std::string responseInput(const Json& body) {
     if (!body.is_object() || !body.contains("input") || !body.at("input").is_string()) {
@@ -41,17 +31,17 @@ Json settingsJson(const ::mogo::mogo_agent::AgentSettingsStatus& status) {
 
 template <typename Json>
 Json responseJson(const ::mogo::mogo_agent::AgentRunResult& result) {
-    auto provider_input = Json::array();
-    for (const auto& message : result.provider_input) {
-        provider_input.push_back({
-            {"role", messageRole(message.role)},
-            {"content", message.content},
+    auto provider_turns = Json::array();
+    for (const auto& turn : result.provider_turns) {
+        provider_turns.push_back({
+            {"requestJson", turn.request_json},
+            {"responseJson", turn.response_json},
         });
     }
     return {
         {"id", result.response.id ? Json(*result.response.id) : Json(nullptr)},
         {"text", result.response.text},
-        {"providerInput", std::move(provider_input)},
+        {"providerTurns", std::move(provider_turns)},
     };
 }
 

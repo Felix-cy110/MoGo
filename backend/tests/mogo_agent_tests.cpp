@@ -63,14 +63,28 @@ public:
     std::vector<ResponseRequest> requests;
     bool fail_next{};
 
-    AgentResponse createResponse(const ResponseRequest& request) override {
+    ProviderCallResult createResponse(const ResponseRequest& request) override {
         requests.push_back(request);
         if (fail_next) {
             fail_next = false;
             throw ApplicationError(502, "MOGO_AGENT_REQUEST_FAILED", "Simulated provider failure");
         }
         const auto number = std::to_string(requests.size());
-        return {.id = "response-" + number, .text = "answer-" + number};
+        auto input = nlohmann::json::array();
+        for (const auto& message : request.input) {
+            input.push_back({
+                {"role", message.role == AgentMessageRole::assistant ? "assistant" : "user"},
+                {"content", message.content},
+            });
+        }
+        return {
+            .response = {.id = "response-" + number, .text = "answer-" + number},
+            .turn = {
+                .request_json = nlohmann::json{{"input", std::move(input)}}.dump(),
+                .response_json = nlohmann::json{{"id", "response-" + number},
+                                                {"output_text", "answer-" + number}}.dump(),
+            },
+        };
     }
 };
 
@@ -118,10 +132,10 @@ void testSettingsPersistenceAndRequests() {
     const auto result = reopened_service.createResponse(" 你好 ");
     check(result.response.id == "response-1" && result.response.text == "回答",
           "Responses output was not parsed");
-    check(result.provider_input.size() == 1 &&
-              result.provider_input.front().role == AgentMessageRole::user &&
-              result.provider_input.front().content == "你好",
-          "Service response must expose the actual first Provider input");
+    check(result.provider_turns.size() == 1 &&
+              result.provider_turns.front().request_json == transport.request.body &&
+              result.provider_turns.front().response_json == transport.response.body,
+          "Service response must expose the raw first Provider turn");
     check(transport.request.url == "https://api.deepseek.com/responses", "Unexpected DeepSeek endpoint");
     check(transport.request.headers.at("Authorization") == "Bearer secret-key",
           "Persisted API key was not used");
@@ -143,11 +157,10 @@ void testSettingsPersistenceAndRequests() {
     check(second_result.response.id == "response-2" &&
               second_result.response.text == "第二个回答",
           "Second turn response was not parsed");
-    check(second_result.provider_input.size() == 3 &&
-              second_result.provider_input.at(0).content == "你好" &&
-              second_result.provider_input.at(1).content == "回答" &&
-              second_result.provider_input.at(2).content == "你是谁",
-          "Service response must expose the complete second Provider input");
+    check(second_result.provider_turns.size() == 1 &&
+              second_result.provider_turns.front().request_json == transport.request.body &&
+              second_result.provider_turns.front().response_json == transport.response.body,
+          "Service response must expose the raw second Provider turn");
     check(nlohmann::json::parse(transport.request.body).at("input") ==
               nlohmann::json::array({
                   {{"role", "user"}, {"content", "你好"}},
@@ -199,7 +212,7 @@ void testTransientProviderRetries() {
         .input = {{.role = AgentMessageRole::user, .content = "test"}},
     };
 
-    check(provider.createResponse(request).text == "恢复",
+    check(provider.createResponse(request).response.text == "恢复",
           "A transient upstream failure must be retried");
     check(transport.post_count == 2, "A recovered request must stop retrying immediately");
 
@@ -277,10 +290,12 @@ void testConversationTurnLimit() {
     check(input.at(2).content == "question-3" && input.at(3).content == "answer-3" &&
               input.at(4).content == "question-4",
           "Retained turns were not replayed in chronological order");
-    check(fourth_result.provider_input.size() == input.size() &&
-              fourth_result.provider_input.front().content == input.front().content &&
-              fourth_result.provider_input.back().content == input.back().content,
-          "Provider log input must match the FIFO-truncated Provider request");
+    const auto logged_input = nlohmann::json::parse(
+        fourth_result.provider_turns.at(0).request_json).at("input");
+    check(logged_input.size() == input.size() &&
+              logged_input.front().at("content") == input.front().content &&
+              logged_input.back().at("content") == input.back().content,
+          "Provider log request must match the FIFO-truncated Provider request");
 }
 
 void testConversationTokenLimit() {
@@ -303,10 +318,12 @@ void testConversationTokenLimit() {
     check(input.at(0).content == "22" && input.at(1).content == "answer-2" &&
               input.at(2).content == "333",
           "Token budget must preserve paired turns in chronological order");
-    check(third_result.provider_input.size() == input.size() &&
-              third_result.provider_input.front().content == "22" &&
-              third_result.provider_input.back().content == "333",
-          "Provider log input must match the token-truncated Provider request");
+    const auto logged_input = nlohmann::json::parse(
+        third_result.provider_turns.at(0).request_json).at("input");
+    check(logged_input.size() == input.size() &&
+              logged_input.front().at("content") == "22" &&
+              logged_input.back().at("content") == "333",
+          "Provider log request must match the token-truncated Provider request");
 
     RecordingProvider oversized_provider;
     AgentService oversized_service(oversized_provider, repository, estimator, {

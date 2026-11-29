@@ -5,11 +5,9 @@ import { useTranslation } from 'react-i18next';
 export function AgentTurnLog({ turns }) {
   const { t } = useTranslation();
   const scrollRef = useRef(null);
-
-  const roleLabel = role => (
-    role === 'assistant'
-      ? t('mogoAgentLogRoleAssistant')
-      : t('mogoAgentLogRoleUser')
+  const providerTurnCount = turns.reduce(
+    (count, turn) => count + (Array.isArray(turn.providerTurns) ? turn.providerTurns.length : 0),
+    0,
   );
 
   useEffect(() => {
@@ -22,71 +20,81 @@ export function AgentTurnLog({ turns }) {
       <div className="flex min-h-12 shrink-0 items-center justify-between gap-4 border-b border-slate-200 px-5 dark:border-slate-800">
         <h2 className="text-sm font-semibold">{t('mogoAgentLogTitle')}</h2>
         <span className="text-xs text-slate-500 dark:text-slate-400">
-          {t('mogoAgentLogCount', { count: turns.length })}
+          {t('mogoAgentLogCount', { count: providerTurnCount })}
         </span>
       </div>
 
       <div ref={scrollRef} className="min-h-0 flex-1 overflow-y-auto" aria-live="polite">
         {turns.length ? (
-          turns.map((turn, index) => (
-            <article key={turn.id} className="border-b border-slate-200 px-5 py-4 dark:border-slate-800">
-              <h3 className="text-xs font-semibold text-slate-500 dark:text-slate-400">
-                {t('mogoAgentLogTurn', { number: index + 1 })}
-              </h3>
-              <dl className="mt-3 space-y-3">
-                <div>
-                  <dt className="text-[11px] font-semibold uppercase text-slate-500 dark:text-slate-400">
-                    {t('mogoAgentLogInput')}
-                  </dt>
-                  <dd className="mt-2">
-                    {Array.isArray(turn.providerInput) ? (
-                      <ol className="space-y-3">
-                        {turn.providerInput.map((message, messageIndex) => (
-                          <li
-                            key={`${turn.id}-${messageIndex}`}
-                            className="border-l-2 border-slate-300 pl-3 dark:border-slate-700"
-                          >
-                            <div className="flex items-center gap-2 text-[11px] text-slate-500 dark:text-slate-400">
-                              <span>{messageIndex + 1}</span>
-                              <span className="font-semibold uppercase">{roleLabel(message.role)}</span>
-                            </div>
-                            <pre className="mt-1 whitespace-pre-wrap break-words font-mono text-xs leading-5 text-slate-800 dark:text-slate-200">{message.content}</pre>
-                          </li>
-                        ))}
-                      </ol>
-                    ) : (
-                      <span className="text-xs text-slate-500 dark:text-slate-400">
-                        {t(turn.status === 'error'
-                          ? 'mogoAgentLogInputUnavailable'
-                          : 'mogoAgentLogInputPending')}
-                      </span>
-                    )}
-                  </dd>
-                </div>
-                <div>
-                  <dt className="text-[11px] font-semibold uppercase text-slate-500 dark:text-slate-400">
-                    {t('mogoAgentLogOutput')}
-                  </dt>
-                  <dd className="mt-1">
-                    {turn.status === 'pending' && (
-                      <span className="inline-flex items-center gap-2 text-xs text-slate-500 dark:text-slate-400">
-                        <LoaderCircle className="animate-spin" size={14} aria-hidden="true" />
-                        {t('mogoAgentLogPending')}
-                      </span>
-                    )}
-                    {turn.status === 'error' && (
-                      <span className="text-xs text-red-700 dark:text-red-300">
+          turns.flatMap((turn, requestIndex) => {
+            const providerTurns = Array.isArray(turn.providerTurns) ? turn.providerTurns : [];
+            if (providerTurns.length) {
+              return providerTurns.map((providerTurn, providerTurnIndex) => (
+                <article
+                  key={`${turn.id}-${providerTurnIndex}`}
+                  className="border-b border-slate-200 px-5 py-4 dark:border-slate-800"
+                >
+                  <h3 className="text-xs font-semibold text-slate-500 dark:text-slate-400">
+                    {t('mogoAgentLogTurn', {
+                      requestNumber: requestIndex + 1,
+                      turnNumber: providerTurnIndex + 1,
+                    })}
+                  </h3>
+                  <dl className="mt-3 space-y-4">
+                    <div>
+                      <dt className="text-[11px] font-semibold uppercase text-slate-500 dark:text-slate-400">
+                        {t('mogoAgentLogRequest')}
+                      </dt>
+                      <dd className="mt-1 overflow-x-auto">
+                        <pre className="whitespace-pre-wrap break-words font-mono text-xs leading-5 text-slate-800 dark:text-slate-200">
+                          {providerTurn.requestJson}
+                        </pre>
+                      </dd>
+                    </div>
+                    <div>
+                      <dt className="text-[11px] font-semibold uppercase text-slate-500 dark:text-slate-400">
+                        {t('mogoAgentLogResponse')}
+                      </dt>
+                      <dd className="mt-1 overflow-x-auto">
+                        <pre className="whitespace-pre-wrap break-words font-mono text-xs leading-5 text-slate-800 dark:text-slate-200">
+                          {providerTurn.responseJson}
+                        </pre>
+                      </dd>
+                    </div>
+                  </dl>
+                </article>
+              ));
+            }
+
+            return [
+              <article key={turn.id} className="border-b border-slate-200 px-5 py-4 dark:border-slate-800">
+                <h3 className="text-xs font-semibold text-slate-500 dark:text-slate-400">
+                  {t('mogoAgentLogTurn', {
+                    requestNumber: requestIndex + 1,
+                    turnNumber: 1,
+                  })}
+                </h3>
+                <div className="mt-3">
+                  {turn.status === 'pending' && (
+                    <span className="inline-flex items-center gap-2 text-xs text-slate-500 dark:text-slate-400">
+                      <LoaderCircle className="animate-spin" size={14} aria-hidden="true" />
+                      {t('mogoAgentLogInputPending')}
+                    </span>
+                  )}
+                  {turn.status === 'error' && (
+                    <div className="space-y-1 text-xs">
+                      <p className="text-slate-500 dark:text-slate-400">
+                        {t('mogoAgentLogInputUnavailable')}
+                      </p>
+                      <p className="text-red-700 dark:text-red-300">
                         {t(turn.errorKey || 'mogoAgentLogFailed')}
-                      </span>
-                    )}
-                    {turn.status === 'complete' && (
-                      <pre className="whitespace-pre-wrap break-words font-mono text-xs leading-5 text-slate-800 dark:text-slate-200">{turn.output}</pre>
-                    )}
-                  </dd>
+                      </p>
+                    </div>
+                  )}
                 </div>
-              </dl>
-            </article>
-          ))
+              </article>,
+            ];
+          })
         ) : (
           <div className="flex h-full min-h-48 items-center justify-center px-5 text-center text-sm text-slate-500 dark:text-slate-400">
             {t('mogoAgentLogEmpty')}

@@ -60,11 +60,13 @@ AgentRunResult AgentService::createResponse(std::string input) {
         .api_key = std::move(settings.api_key),
         .input = conversation_memory_.prepare(input),
     };
-    auto response = provider_.createResponse(provider_request);
-    conversation_memory_.record(std::move(input), response);
+    auto provider_result = provider_.createResponse(provider_request);
+    conversation_memory_.record(std::move(input), provider_result.response);
+    std::vector<ProviderTurn> provider_turns;
+    provider_turns.push_back(std::move(provider_result.turn));
     return {
-        .response = std::move(response),
-        .provider_input = std::move(provider_request.input),
+        .response = std::move(provider_result.response),
+        .provider_turns = std::move(provider_turns),
     };
 }
 

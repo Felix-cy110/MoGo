@@ -69,10 +69,12 @@ int main() {
             check(response.at("ok") == true, "Native Agent request failed");
             check(response.at("data").at("id") == "response-1", "Native Agent response id mismatch");
             check(response.at("data").at("text") == "后端回答", "Native Agent response text mismatch");
-            check(response.at("data").at("providerInput") == Json::array({
-                      {{"role", "user"}, {"content", "你好"}},
-                  }),
-                  "Native Agent response must expose the actual Provider input");
+            const auto& provider_turns = response.at("data").at("providerTurns");
+            check(provider_turns.size() == 1 &&
+                      provider_turns.at(0).at("requestJson") == transport_view->request.body &&
+                      provider_turns.at(0).at("responseJson") ==
+                          R"({"id":"response-1","output_text":"后端回答"})",
+                  "Native Agent response must expose the raw Provider turn");
             check(transport_view->request.headers.at("Authorization") == "Bearer secret-key",
                   "Native Agent did not use saved authorization");
             check(Json::parse(transport_view->request.body) ==
@@ -85,12 +87,12 @@ int main() {
 
             const auto second_response = execute(core, "agent.createResponse", {{"input", "再问"}});
             check(second_response.at("ok") == true, "Second native Agent request failed");
-            check(second_response.at("data").at("providerInput") == Json::array({
-                      {{"role", "user"}, {"content", "你好"}},
-                      {{"role", "assistant"}, {"content", "后端回答"}},
-                      {{"role", "user"}, {"content", "再问"}},
-                  }),
-                  "Second native response must expose the replayed Provider input");
+            const auto& second_provider_turns = second_response.at("data").at("providerTurns");
+            check(second_provider_turns.size() == 1 &&
+                      second_provider_turns.at(0).at("requestJson") == transport_view->request.body &&
+                      second_provider_turns.at(0).at("responseJson") ==
+                          R"({"id":"response-1","output_text":"后端回答"})",
+                  "Second native response must expose the raw Provider turn");
             check(Json::parse(transport_view->request.body).at("input") == Json::array({
                       {{"role", "user"}, {"content", "你好"}},
                       {{"role", "assistant"}, {"content", "后端回答"}},
