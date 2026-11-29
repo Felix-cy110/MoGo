@@ -44,6 +44,7 @@ const titles = {
 const nativeApis = createNativeApis(TurboModuleRegistry.get('NativeMoGo'));
 export default function AppNavigator({ apis = nativeApis, marketClient }) {
   const [stack, setStack] = useState(['home']);
+  const [mogoAgentApiKey, setMoGoAgentApiKey] = useState('');
   const [investmentTargetId, setInvestmentTargetId] = useState(null);
   const [features, setFeatures] = useState(null);
   const [failed, setFailed] = useState(false);
@@ -116,7 +117,13 @@ export default function AppNavigator({ apis = nativeApis, marketClient }) {
         content = <ProfileScreen api={apis.profile} />;
         break;
       case 'settings':
-        content = <SettingsScreen navigate={navigate} />;
+        content = (
+          <SettingsScreen
+            apiKey={mogoAgentApiKey}
+            onApiKeyChange={setMoGoAgentApiKey}
+            navigate={navigate}
+          />
+        );
         break;
       case 'dataManagement':
         content = <DataManagementScreen api={apis.backup} />;
@@ -143,7 +150,7 @@ export default function AppNavigator({ apis = nativeApis, marketClient }) {
         content = <LeetCodeScreen />;
         break;
       case 'mogoAgent':
-        content = <MoGoAgentScreen />;
+        content = <MoGoAgentScreen apiKey={mogoAgentApiKey} />;
         break;
       default:
         content = <HomeScreen features={features} navigate={navigate} />;

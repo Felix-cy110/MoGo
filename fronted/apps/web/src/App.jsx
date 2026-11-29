@@ -40,6 +40,7 @@ const resolveScreen = path => {
 function App() {
   const { isDark, toggleTheme } = useColorTheme();
   const [path, setPath] = useState(() => globalThis.location?.pathname || HOME_PATH);
+  const [mogoAgentApiKey, setMoGoAgentApiKey] = useState('');
   const screen = resolveScreen(path);
   const [settingsReturnPath, setSettingsReturnPath] = useState(HOME_PATH);
   const [profileReturnPath, setProfileReturnPath] = useState(HOME_PATH);
@@ -70,7 +71,7 @@ function App() {
   }
 
   if (screen === 'settings') {
-    return <SettingsScreen isDark={isDark} onToggleTheme={toggleTheme} onOpenDataManagement={() => navigate(DATA_MANAGEMENT_PATH)} onOpenProfile={openProfile} onBack={() => navigate(settingsReturnPath === SETTINGS_PATH ? HOME_PATH : settingsReturnPath)} />;
+    return <SettingsScreen apiKey={mogoAgentApiKey} onApiKeyChange={setMoGoAgentApiKey} isDark={isDark} onToggleTheme={toggleTheme} onOpenDataManagement={() => navigate(DATA_MANAGEMENT_PATH)} onOpenProfile={openProfile} onBack={() => navigate(settingsReturnPath === SETTINGS_PATH ? HOME_PATH : settingsReturnPath)} />;
   }
 
   if (screen === 'profile') {
@@ -87,7 +88,7 @@ function App() {
     return <LeetCodeInterviewScreen onBack={() => navigate(HOME_PATH)} onOpenProfile={openProfile} onOpenSettings={openSettings} />;
   }
   if (screen === 'mogoAgent') {
-    return <MoGoAgentScreen onBack={() => navigate(HOME_PATH)} onOpenProfile={openProfile} onOpenSettings={openSettings} />;
+    return <MoGoAgentScreen apiKey={mogoAgentApiKey} onBack={() => navigate(HOME_PATH)} onOpenProfile={openProfile} onOpenSettings={openSettings} />;
   }
   if (screen === 'analytics') {
     return <AnalyticsScreen onBack={() => navigate(FINANCE_PATH)} onOpenProfile={openProfile} onOpenSettings={openSettings} />;

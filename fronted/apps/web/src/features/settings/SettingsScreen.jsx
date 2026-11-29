@@ -6,7 +6,7 @@ import { AppControls } from '../../components/AppControls';
 import { LanguageSwitcher } from '../personal-finance/components/LanguageSwitcher';
 import { ThemeSwitcher } from '../personal-finance/components/ThemeSwitcher';
 
-export function SettingsScreen({ onBack, isDark, onToggleTheme, onOpenDataManagement, onOpenProfile }) {
+export function SettingsScreen({ apiKey, onApiKeyChange, onBack, isDark, onToggleTheme, onOpenDataManagement, onOpenProfile }) {
   const { t, i18n } = useTranslation();
   const language = i18n.resolvedLanguage || i18n.language;
 
@@ -40,6 +40,21 @@ export function SettingsScreen({ onBack, isDark, onToggleTheme, onOpenDataManage
           <FormFieldRow label={t('appearance')} htmlFor="settings-theme">
             <div id="settings-theme" className="flex justify-end">
               <ThemeSwitcher t={t} isDark={isDark} onToggle={onToggleTheme} />
+            </div>
+          </FormFieldRow>
+          <FormFieldRow label={t('mogoAgentApiKey')} htmlFor="mogo-agent-api-key" alignStart>
+            <div>
+              <input
+                id="mogo-agent-api-key"
+                className="form-row-field"
+                type="password"
+                autoComplete="off"
+                spellCheck="false"
+                placeholder={t('mogoAgentApiKeyPlaceholder')}
+                value={apiKey}
+                onChange={event => onApiKeyChange(event.target.value)}
+              />
+              <p className="mt-1 text-xs leading-5 text-slate-500 dark:text-slate-400">{t('mogoAgentApiKeyHint')}</p>
             </div>
           </FormFieldRow>
           <button className="settings-link-row" type="button" onClick={onOpenDataManagement}>
