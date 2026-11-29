@@ -1,7 +1,9 @@
 #pragma once
 
+#include <functional>
 #include <optional>
 #include <string>
+#include <string_view>
 #include <vector>
 
 namespace mogo::mogo_agent {
@@ -48,6 +50,8 @@ struct ProviderCallResult {
     AgentResponse response;
     ProviderTurn turn;
 };
+
+using ResponseDeltaHandler = std::function<void(std::string_view)>;
 
 struct AgentRunResult {
     AgentResponse response;

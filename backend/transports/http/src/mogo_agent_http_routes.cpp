@@ -3,6 +3,9 @@
 #include "mogo/contracts/mogo_agent_json.hpp"
 #include "mogo/core_shared/error.hpp"
 
+#include <string>
+#include <string_view>
+
 namespace mogo::http {
 namespace {
 
@@ -11,6 +14,12 @@ using core_shared::ApplicationError;
 
 Json body(const HttpContextPtr& context) {
     const auto value = Json::parse(context->body(), nullptr, false);
+    if (!value.is_object()) throw ApplicationError(400, "VALIDATION_ERROR", "Expected an object");
+    return value;
+}
+
+Json body(const HttpRequestPtr& request) {
+    const auto value = Json::parse(request->body, nullptr, false);
     if (!value.is_object()) throw ApplicationError(400, "VALIDATION_ERROR", "Expected an object");
     return value;
 }
@@ -57,6 +66,37 @@ void MoGoAgentHttpRoutes::registerRoutes(hv::HttpService& router) {
             return context->sendJson(Json{{"code", "INTERNAL_ERROR"}});
         }
     });
+    router.POST("/api/agent/responses/stream",
+                [this](const HttpRequestPtr& request, const HttpResponseWriterPtr& writer) {
+                    writer->Begin();
+                    writer->WriteStatus(HTTP_STATUS_OK);
+                    writer->WriteHeader("Cache-Control", "no-store");
+                    writer->WriteHeader("Connection", "keep-alive");
+                    writer->WriteHeader("X-Accel-Buffering", "no");
+                    writer->EndHeaders("Content-Type", "text/event-stream");
+
+                    try {
+                        const auto input = contracts::mogo_agent::responseInput(body(request));
+                        const auto result = service_.createResponseStream(
+                            input, [writer](std::string_view delta) {
+                                if (!writer->isConnected() || delta.empty()) return;
+                                writer->SSEvent(Json{{"text", std::string(delta)}}.dump(), "delta");
+                            });
+                        if (writer->isConnected()) {
+                            writer->SSEvent(
+                                contracts::mogo_agent::responseJson<Json>(result).dump(), "complete");
+                        }
+                    } catch (const ApplicationError& error) {
+                        if (writer->isConnected()) {
+                            writer->SSEvent(Json{{"code", error.code()}}.dump(), "error");
+                        }
+                    } catch (const std::exception&) {
+                        if (writer->isConnected()) {
+                            writer->SSEvent(Json{{"code", "INTERNAL_ERROR"}}.dump(), "error");
+                        }
+                    }
+                    writer->End();
+                });
 }
 
 }  // namespace mogo::http

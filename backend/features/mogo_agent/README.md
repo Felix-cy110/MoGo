@@ -1,6 +1,6 @@
 # MoGo Agent
 
-该 Feature 承载 MoGo personal Agent 的 C++20 核心。当前已实现一次用户输入对应一次 DeepSeek Responses API 非流式响应的最小闭环；Web 通过 libhv HTTP Adapter 调用，React Native 通过 NativeCore 调用同一套 application 和 provider。
+该 Feature 承载 MoGo personal Agent 的 C++20 核心。Web 已通过 SSE 串联 DeepSeek Responses API 的流式输出；React Native 当前仍通过 NativeCore 使用兼容的完整响应接口，两端复用同一套 application 和 provider。
 
 ## 目录
 

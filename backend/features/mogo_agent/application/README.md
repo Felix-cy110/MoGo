@@ -14,4 +14,6 @@ Runtime 按以下职责拆分实现：
 
 `createResponse` 返回模型响应时，同时附带有序的 `providerTurns`。每个元素保存一次 Provider 调用实际发送的原始 JSON Body 和实际收到的原始 JSON Body；当前最小闭环只有一个元素，后续 Agent Loop 每发起一次模型调用就继续追加。API Key 和 Authorization Header 不属于 JSON Body，不得进入该日志。平台层只展示这些原始值，不得自行重建或改写 Provider JSON。
 
+Web 使用 `createResponseStream` 接收文本增量，完成后才将完整 Turn 写入短期记忆。流式请求失败、截断或中途断开时不得记录为已完成 Turn。`createResponse` 继续作为 Native 和非流式兼容入口。
+
 实现时不要把这些职责合并到单个大型 service 或 Hook 中。短期记忆不持久化，应用进程退出后自动清空。

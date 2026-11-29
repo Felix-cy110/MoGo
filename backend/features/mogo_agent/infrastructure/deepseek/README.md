@@ -1,6 +1,6 @@
 # DeepSeek Provider
 
-该适配器负责连接 DeepSeek 官方 Responses API。当前已实现非流式响应与短期会话回放，后续再在此基础上接入 prompt assembler 和工具调用。
+该适配器负责连接 DeepSeek 官方 Responses API。当前同时支持完整响应和 SSE 流式响应，并在两种模式下复用短期会话回放；后续 Agent Loop 和工具调用继续建立在同一 Provider 契约上。
 
 ## 固定边界
 
@@ -13,7 +13,9 @@
 
 Provider 只处理请求/响应转换、SSE 事件归一化和供应商错误映射，不负责决定加载哪个 Skill，也不直接执行 Tool。
 
-每次成功调用同时返回原始请求 JSON Body 和原始响应 JSON Body，供 application 按调用顺序组成 `providerTurns` 调试轨迹。轨迹不得包含 Authorization Header 或 API Key，也不得用解析后的消息或回答文本反向重建原始 JSON。
+每次成功调用同时返回原始请求 JSON Body 和 Provider JSON 输出，供 application 按调用顺序组成 `providerTurns` 调试轨迹。流式响应包含按顺序收集的完整语义事件数组。轨迹不得包含 Authorization Header 或 API Key，也不得用最终回答文本反向重建 Provider 事件。
+
+流式模式只把 `response.output_text.delta` 作为用户可见文本增量；`response.completed` 提供最终完整响应。`response.incomplete`、`response.failed`、非法事件 JSON 和中途断线均按失败处理，不得将部分内容写入短期记忆。
 
 Application service 会把保留的历史 Turn 和当前用户输入整理为有序消息；Provider 只负责转换为 Responses API 的 `input` 数组，不在适配器内维护会话状态。
 

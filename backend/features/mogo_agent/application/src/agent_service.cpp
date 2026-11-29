@@ -44,6 +44,16 @@ AgentSettingsStatus AgentService::saveSettings(AgentSettings settings) {
 }
 
 AgentRunResult AgentService::createResponse(std::string input) {
+    return createResponseInternal(std::move(input), nullptr);
+}
+
+AgentRunResult AgentService::createResponseStream(std::string input,
+                                                  const ResponseDeltaHandler& on_delta) {
+    return createResponseInternal(std::move(input), &on_delta);
+}
+
+AgentRunResult AgentService::createResponseInternal(std::string input,
+                                                    const ResponseDeltaHandler* on_delta) {
     trim(input);
     if (input.empty() || input.size() > 100'000) {
         throw core_shared::ApplicationError(400, "MOGO_AGENT_INPUT_INVALID", "Input is empty or too large");
@@ -60,7 +70,9 @@ AgentRunResult AgentService::createResponse(std::string input) {
         .api_key = std::move(settings.api_key),
         .input = conversation_memory_.prepare(input),
     };
-    auto provider_result = provider_.createResponse(provider_request);
+    auto provider_result = on_delta
+        ? provider_.createResponseStream(provider_request, *on_delta)
+        : provider_.createResponse(provider_request);
     conversation_memory_.record(std::move(input), provider_result.response);
     std::vector<ProviderTurn> provider_turns;
     provider_turns.push_back(std::move(provider_result.turn));

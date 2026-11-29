@@ -19,6 +19,8 @@ class DeepSeekResponsesProvider final : public ModelProvider {
 public:
     explicit DeepSeekResponsesProvider(HttpTransport& transport, DeepSeekSettings settings = {});
     ProviderCallResult createResponse(const ResponseRequest& request) override;
+    ProviderCallResult createResponseStream(const ResponseRequest& request,
+                                             const ResponseDeltaHandler& on_delta) override;
 
 private:
     HttpTransport& transport_;

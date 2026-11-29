@@ -22,7 +22,7 @@ export function AgentConversation({ turns }) {
               <p className="ml-auto max-w-[82%] whitespace-pre-wrap break-words rounded-lg bg-slate-100 px-3 py-2 text-sm leading-6 dark:bg-slate-800">
                 {turn.input}
               </p>
-              {turn.status === 'complete' && (
+              {(turn.status === 'complete' || (turn.status === 'pending' && turn.output)) && (
                 <p className="mr-auto max-w-[82%] whitespace-pre-wrap break-words rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm leading-6 dark:border-slate-800 dark:bg-slate-950">
                   {turn.output}
                 </p>

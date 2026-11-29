@@ -16,8 +16,11 @@ public:
     [[nodiscard]] AgentSettingsStatus getSettings();
     AgentSettingsStatus saveSettings(AgentSettings settings);
     AgentRunResult createResponse(std::string input);
+    AgentRunResult createResponseStream(std::string input, const ResponseDeltaHandler& on_delta);
 
 private:
+    AgentRunResult createResponseInternal(std::string input, const ResponseDeltaHandler* on_delta);
+
     ModelProvider& provider_;
     SettingsRepository& settings_repository_;
     ConservativeTokenEstimator default_token_estimator_;

@@ -15,6 +15,8 @@ public:
     LibhvHttpTransport& operator=(const LibhvHttpTransport&) = delete;
 
     HttpResponse post(const HttpRequest& request) override;
+    HttpResponse postStream(const HttpRequest& request,
+                            const HttpBodyChunkHandler& on_body) override;
 
 private:
     class Impl;
