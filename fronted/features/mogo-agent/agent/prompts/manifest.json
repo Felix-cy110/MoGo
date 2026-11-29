@@ -1,0 +1,27 @@
+{
+  "version": 1,
+  "layers": [
+    {
+      "id": "system-base",
+      "path": "system/base.md",
+      "role": "system",
+      "order": 100,
+      "required": true
+    },
+    {
+      "id": "agent-identity",
+      "path": "agent/identity.md",
+      "role": "system",
+      "order": 200,
+      "required": true
+    },
+    {
+      "id": "user-context",
+      "path": "user/context.md",
+      "role": "system",
+      "order": 300,
+      "required": true,
+      "template": true
+    }
+  ]
+}

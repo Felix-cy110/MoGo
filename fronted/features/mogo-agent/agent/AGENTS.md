@@ -1,0 +1,161 @@
+# MoGo Agent 开发规范
+
+## 作用范围
+
+本文件适用于 `fronted/features/mogo-agent/agent` 及其所有子目录。
+
+该目录承载 MoGo personal Agent 的跨平台核心，包括提示词、技能、工具目录、注册关系、模型提供方适配和运行时编排。Web 与 React Native 只负责平台 UI、用户输入和平台能力适配，不得复制这里的 Agent 规则。
+
+## 当前技术基线
+
+- 当前模型展示名称为 **DeepSeek V4.1 Flash**，官方 API 模型标识统一使用 `deepseek-flash`。
+- 只允许连接 DeepSeek 官方 API，基础地址集中配置为 `https://api.deepseek.com`。
+- 模型请求统一使用 Responses API，即 `POST /responses`；禁止新增 Chat Completions 调用或在业务层组装 `chat/completions` 请求。
+- Responses API 是无服务端会话状态的，连续对话由客户端保存并在后续请求的 `input` 中完整回放。
+- API Key 必须由用户手动填写，通过平台注入的 credential provider 传给请求适配器；不得硬编码、提交到 Git、写入提示词、日志、SQLite、普通 JSON、`localStorage` 或 `AsyncStorage`。
+- 如果以后需要记住 API Key，Web 与 React Native 必须分别使用经过明确评审的平台安全存储方案；不得在共享层自行持久化。
+
+模型标识、官方地址和请求格式只能在 `config/provider.json` 与 provider adapter 中维护，不得散落在页面、Hook、prompt 或 tool 实现中。
+
+## 目录职责
+
+```text
+agent/
+├── config/                 模型和提供方的声明式配置
+├── prompts/                可查看、可修改、按清单拼接的提示词
+├── skills/                 按需加载的技能定义
+├── tools/
+│   ├── native/             Agent 可自主调用的原生/系统工具
+│   └── regular/            必须由技能授权的普通工具
+├── registries/             技能与工具等多对多注册关系
+├── providers/              DeepSeek Responses API 等提供方适配
+├── runtime/                对话、提示词、技能和工具调用编排
+└── test/                   结构校验、契约和运行时测试
+```
+
+- `config` 只放非敏感配置。API Key 或用户隐私数据不得出现在配置文件中。
+- `providers` 负责把稳定的 Agent 请求转换成具体 API 格式，不承载技能选择或业务决策。
+- `runtime` 依赖稳定契约，不直接依赖 DOM、React Native、`localStorage`、`AsyncStorage` 或平台安全存储 API。
+- 平台相关网络、凭证、安全确认和文件能力必须通过接口注入。
+
+## 提示词规范
+
+- 所有长期提示词必须保存为独立 Markdown 文件，禁止把大段 prompt 硬编码在 JavaScript、JSX、C++ 或 JSON 字符串中。
+- `prompts/manifest.json` 是基础提示词拼接顺序的唯一事实来源。运行时按 `order` 升序稳定拼接，不依赖文件系统遍历顺序。
+- 基础提示词至少分为以下层级：
+  - `system/base.md`：不可绕过的系统规则和安全边界；
+  - `agent/identity.md`：Agent 对自身身份、职责和能力边界的认知；
+  - `user/context.md`：Agent 对用户的认知模板，由运行时注入用户资料、偏好和记忆。
+- 用户认知文件只能保存模板和字段说明，不能把真实用户资料提交进仓库。
+- 技能提示词不进入基础 manifest。技能只有在被 `loadSkill` 加载后才追加到当前会话上下文。
+- 拼接器必须是无平台依赖的纯逻辑，并保留清晰分隔符、来源 ID、版本和确定性顺序，方便调试与审计。
+- 新增 prompt 时必须同时更新 manifest 和测试；删除或改名时必须检查所有 skill、tool 和 runtime 引用。
+- Prompt 中不得出现 API Key、访问令牌、用户隐私原文或平台实现细节。
+
+## Skill 规范
+
+- 每个技能使用独立目录：`skills/<skill-id>/`。
+- 技能目录必须包含：
+  - `skill.json`：稳定 ID、版本、名称、用途和入口 prompt；
+  - `SKILL.md`：加载后提供给 Agent 的技能说明；
+  - 可选的 `prompts/`、`references/` 和测试夹具。
+- `skill-id` 使用小写 kebab-case，发布后不得因显示名称变化而修改。
+- Skill 只描述完成某类任务需要的流程、约束和知识，不直接实现平台 IO。
+- Skill 不得自行声明“任意工具可用”。普通工具授权只以 `registries/skill-tools.json` 为准。
+- Skill 默认按需加载，避免把所有技能和工具一次性塞入上下文。
+
+## Tool 分类与权限
+
+### 原生工具
+
+- 原生工具放在 `tools/native/<tool-id>/`，也称系统工具。
+- 原生工具是 Agent 运行时的基础能力，可以由 Agent 自主调用，不要求先加载 Skill。
+- 原生工具必须数量少、接口稳定，并且只负责 Agent 自身的发现、加载和编排能力。
+- `loadSkill` 是首个原生工具，负责读取技能定义并解析该技能授权的普通工具。
+- 涉及删除数据、对外发送、权限变更或其他高风险副作用的能力不得仅因为放入 `native` 就绕过用户确认。
+
+### 普通工具
+
+- 普通工具放在 `tools/regular/<tool-id>/`。
+- 每个普通工具必须在 `registries/skill-tools.json` 中至少关联一个 Skill；未关联工具不得注册到模型请求。
+- Skill 与普通 Tool 是多对多关系：一个 Skill 可以使用多个 Tool，一个 Tool 也可以被多个 Skill 复用。
+- 普通工具只有在至少一个关联 Skill 已加载时才能进入当前会话的可用工具集合。
+- Skill 卸载或会话重建后，运行时必须重新计算可用工具，不依赖残留状态。
+
+### Tool 契约
+
+- 每个工具目录必须包含 `tool.json` 和 `TOOL.md`。
+- `tool.json` 必须提供稳定 `id`、`kind`、版本、描述、JSON Schema 输入和输出。
+- Tool ID 使用可直接映射为函数名的 lowerCamelCase，并满足提供方的函数命名约束。
+- 工具参数必须在执行前本地校验。模型生成的 JSON、工具输出和外部内容一律视为不可信输入。
+- Tool 实现不得直接读取 API Key；只有 provider transport 可以接收模型凭证。
+- 有副作用的普通工具必须声明风险等级、确认策略和幂等策略，不能只依赖 prompt 约束。
+
+## Skill 与 Tool 注册关系
+
+`registries/skill-tools.json` 是 Skill 与普通 Tool 授权关系的唯一事实来源，结构如下：
+
+```json
+{
+  "version": 1,
+  "bindings": [
+    {
+      "skillId": "example-skill",
+      "toolIds": ["firstTool", "sharedTool"]
+    }
+  ]
+}
+```
+
+- 禁止在 Skill prompt、页面组件或工具实现中维护第二份映射。
+- 注册校验必须拒绝重复 Skill ID、重复 Tool ID、悬空引用和没有任何 Skill 关联的普通 Tool。
+- 加载 Skill 时，只返回该 Skill 的 prompt 和映射到的普通工具定义；不要暴露整个工具目录。
+
+## DeepSeek Responses API 适配
+
+- DeepSeek provider 使用 `model: "deepseek-flash"`、`base_url: "https://api.deepseek.com"` 和 Responses API。
+- 基础拼接提示词映射到 `instructions`；用户输入、历史消息、tool call 和 tool output 映射到 `input` items。
+- 普通函数工具使用 Responses API 的 `function` tool 结构，函数字段位于工具对象顶层。
+- DeepSeek Flash 支持客户端执行的 `tool_search`。Provider adapter 应把本地 `loadSkill` 能力映射为延迟工具加载流程：
+  1. 模型请求加载能力；
+  2. 客户端查询 Skill 注册表；
+  3. 客户端读取 `SKILL.md` 和 Skill-Tool 映射；
+  4. 使用 `tool_search_output` 返回授权的普通工具定义；
+  5. 在完成 call/output 配对后，将 Skill prompt 作为新的系统上下文追加。
+- `tool_search` 仅使用 `execution: "client"`，不得假设 DeepSeek 服务端能够访问本地 Skill 或 Tool 文件。
+- Provider adapter 必须保留并回放 Responses API 返回的 tool call、tool output 和必要的 reasoning items，保证多轮工具调用契约完整。
+- 业务层不得直接解析供应商原始 SSE 事件；流式事件应先转换为内部稳定事件。
+
+## Runtime 规则
+
+- 运行时的基本流程为：读取配置 -> 获取用户凭证 -> 拼接基础 prompt -> 构造 Responses input -> 调用 provider -> 处理工具调用 -> 继续请求 -> 输出最终结果。
+- 会话状态、已加载 Skill、可用 Tool 和 provider 原始历史必须分开建模，避免一个大对象承载全部职责。
+- 同一会话中加载 Skill 必须幂等，重复加载不重复拼接 prompt 或重复注册工具。
+- Tool call 与对应 output 必须通过 `call_id` 严格配对；不得插入未配对记录。
+- 所有模型错误统一转换为稳定错误码，UI 文案继续通过 i18n 展示，不直接把供应商英文错误当作主要提示。
+- 不得静默回退到 Chat Completions、其他模型、模拟回答或未授权工具。
+
+## 安全与隐私
+
+- API Key 仅用于调用用户选择的官方模型端点，不得传给普通工具、Skill 文件或日志系统。
+- Prompt、Tool 参数和 Tool 输出在日志中默认脱敏；调试模式也不得输出完整凭证。
+- 用户资料与长期记忆属于本地敏感数据，注入 prompt 前必须经过明确的数据选择层，不能默认把所有本地数据发送给模型。
+- 普通 Tool 获得的是最小必要参数，不得直接读取整个用户数据目录。
+- 所有网络目标必须由平台 allowlist 控制；新增第三方服务需要单独设计和用户确认。
+
+## 测试要求
+
+- 校验所有 JSON 可解析、ID 唯一、路径存在、manifest 顺序确定。
+- 校验每个普通 Tool 至少关联一个 Skill，所有映射都能解析到真实目录。
+- 校验 `loadSkill` 重复加载幂等、未知 Skill 返回结构化错误、未授权 Tool 不会暴露。
+- 使用固定 fixture 测试 Responses request、tool call/output 配对和流式事件归一化，不在单元测试中调用真实模型。
+- 校验 prompt 拼接结果不包含 API Key 或未选择的用户隐私字段。
+- 共享 runtime 变更必须同时验证 Web 和 React Native 的适配契约。
+
+## 代码质量
+
+- 优先复用项目已有 core、React Hook、错误模型和 i18n 能力。
+- 保持 prompt、registry、provider、runtime 和平台 adapter 解耦，不创建包含数百行多职责逻辑的文件。
+- 只添加解释设计原因和关键约束的注释，不复述代码行为。
+- 新增依赖前先确认是否能用标准 API 或现有依赖完成，避免扩大手机端包体。
+- 提交和 PR 继续遵循仓库根目录 `AGENTS.md` 的 Conventional Commits 与中文 PR 规范。

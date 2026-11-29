@@ -13,6 +13,8 @@ MoGo 的 Web 与未来 React Native 客户端遵循“共享业务逻辑，平�
 | `fronted/features/user-profile/react` | 用户资料加载、重试、保存和反馈状态 | 可以，未来 RN 注入同契约的 Native Adapter |
 | `fronted/features/investment-management/core` | 投资 API、精确十进制输入校验、日期草稿、展示格式、中英文文案 | 可以，计算结果来自 C++ 核心 |
 | `fronted/features/investment-management/react` | 指标列表、买入编辑、保存与刷新反馈流程 | 可以，Web 与 RN 共用 Hook |
+| `fronted/features/mogo-agent/core` | MoGo Agent 的跨平台 UI 文案和轻量展示协议 | 可以，不包含模型或平台凭证实现 |
+| `fronted/features/mogo-agent/agent` | Personal Agent 的 prompts、skills、tools、注册关系、provider 和 runtime 规范 | 可以，平台通过网络与凭证适配器注入能力 |
 | `fronted/apps/web/src/components` | Web 公共控件与左标题右输入的表单行 | 仅 Web 组件复用 |
 | `fronted/apps/web/src/features` | Web 页面和 Web 组件 | 不直接复用，包含 HTML 与 Tailwind 类名 |
 | 未来 `fronted/apps/mobile/` | React Native Screen 与原生组件 | 使用共享核心和 Hook，独立实现原生 UI |
@@ -128,5 +130,13 @@ Web 已确认的功能、信息层级和入口位置是 RN 个人财务页面的
 - 统计共用 `buildAnalyticsView` 的分类占比和 `buildTrendChart` / `findNearestTrendPoint` 的几何、节点选择算法；平台只处理事件与绘制。
 - RN 的预算概览、记录列表、分类汇总与编辑弹窗分别拆分组件；公共表单行、按钮与 `FormDialog` 放在移动平台公共组件中。
 - 新增或修改 Web 功能时检查 RN 是否接入同一共享状态和流程；使用中英文、明暗主题及窄屏场景验收两个平台。
+
+## MoGo Agent
+
+- Agent 核心位于 `fronted/features/mogo-agent/agent`，现有 `core` 继续维护跨平台 UI 文案，避免模型运行时与页面渲染耦合。
+- 基础提示词拆分为系统规则、Agent 自我认知和用户认知模板，并由 manifest 按确定顺序拼接；Skill prompt 按需加载。
+- Tool 分为可自主调用的原生 Tool 与必须关联 Skill 的普通 Tool，Skill 与普通 Tool 通过注册表建立多对多关系。
+- 当前模型为 DeepSeek V4.1 Flash，使用用户手动输入的官方 API Key 和 Responses API；凭证与网络能力由 Web/RN 平台适配器注入。
+- 详细目录、权限、安全和测试规则见 `fronted/features/mogo-agent/agent/AGENTS.md`。
 
 投资管理的计算口径、数据结构和接口见 [investment-management.md](investment-management.md)。
