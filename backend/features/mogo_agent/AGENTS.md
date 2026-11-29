@@ -12,8 +12,9 @@
 - 只允许连接 DeepSeek 官方 API，基础地址集中配置为 `https://api.deepseek.com`。
 - 模型请求统一使用 Responses API，即 `POST /responses`；禁止新增 Chat Completions 调用或在业务层组装 `chat/completions` 请求。
 - Responses API 是无服务端会话状态的，连续对话由客户端保存并在后续请求的 `input` 中完整回放。
-- API Key 必须由用户手动填写，通过平台注入的 credential provider 传给请求适配器；不得硬编码、提交到 Git、写入提示词、日志、SQLite、普通 JSON、`localStorage` 或 `AsyncStorage`。
-- 如果以后需要记住 API Key，Web 与 React Native 必须分别使用经过明确评审的平台安全存储方案；不得在共享层自行持久化。
+- API Key 必须由用户手动填写，并只允许持久化到应用私有数据目录中的专用 Agent 凭据 JSON。Web 与 React Native 必须通过同一 C++ application service 读写该文件，不得在前端状态、`localStorage`、`AsyncStorage` 或 SQLite 中另存副本。
+- 凭据 JSON 当前按用户明确要求采用明文存储。实现和界面必须说明静态明文风险，并使用仅所有者可读写权限、同目录临时文件和原子替换降低意外泄露或损坏风险。
+- 真实凭据文件及临时文件必须被 Git 忽略；仓库只允许提交 `credentials.json.example`，且其中 `apiKey` 必须为空。API Key 不得硬编码、提交到 Git、写入提示词、日志、用户资料 JSON 或普通业务配置。
 
 模型标识、官方地址和请求格式只能在 `config/provider.json` 与 provider adapter 中维护，不得散落在页面、Hook、prompt 或 tool 实现中。
 
@@ -25,7 +26,7 @@ mogo_agent/
 ├── application/            用例、Provider 接口和后续运行时编排
 ├── infrastructure/         DeepSeek 与具体网络适配
 ├── resources/
-│   ├── config/             模型和提供方的声明式配置
+│   ├── config/             模型、提供方配置和空凭据示例
 │   ├── prompts/            可查看、可修改、按清单拼接的提示词
 │   ├── skills/             按需加载的技能定义
 │   ├── tools/
@@ -35,10 +36,10 @@ mogo_agent/
 └── CMakeLists.txt           独立 Feature Target
 ```
 
-- `resources/config` 只放非敏感配置。API Key 或用户隐私数据不得出现在配置文件中。
+- `resources/config` 只放非敏感配置和空值凭据示例。真实 API Key 或用户隐私数据不得出现在仓库配置文件中。
 - `infrastructure/deepseek` 负责把稳定的 Agent 请求转换成具体 API 格式，不承载技能选择或业务决策。
 - `application` 依赖稳定契约，不直接依赖 libhv、DOM、React Native、`localStorage`、`AsyncStorage` 或平台安全存储 API。
-- 平台相关网络、凭证、安全确认和文件能力必须通过接口注入。
+- 平台相关网络、安全确认和文件能力必须通过接口注入；凭据持久化由 application 定义仓库接口、JSON infrastructure 实现，平台入口只负责提供私有文件路径并完成组装。
 
 ## 提示词规范
 
@@ -151,7 +152,8 @@ mogo_agent/
 
 ## 安全与隐私
 
-- API Key 仅用于调用用户选择的官方模型端点，不得传给普通工具、Skill 文件或日志系统。
+- API Key 仅用于调用用户选择的官方模型端点，不得传给普通工具、Skill 文件、日志系统或前端模型请求参数。
+- 设置读取接口必须禁止缓存且只能返回“是否已配置”，不得把完整 API Key 序列化给 Web 或 React Native；模型请求由后端服务内部读取凭据，前端不得在每次 prompt 请求中重复传输 API Key。
 - Prompt、Tool 参数和 Tool 输出在日志中默认脱敏；调试模式也不得输出完整凭证。
 - 用户资料与长期记忆属于本地敏感数据，注入 prompt 前必须经过明确的数据选择层，不能默认把所有本地数据发送给模型。
 - 普通 Tool 获得的是最小必要参数，不得直接读取整个用户数据目录。

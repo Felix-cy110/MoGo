@@ -12,5 +12,9 @@ backend/data/*.json
 backend/data/*.json.tmp
 data/user-profile.json
 data/user-profile.json.tmp
+data/mogo-agent-settings.json
+data/mogo-agent-settings.json.tmp
+backend/features/mogo_agent/resources/config/credentials.json
+backend/features/mogo_agent/resources/config/credentials.json.tmp
 libhv.*.log
 .DS_Store

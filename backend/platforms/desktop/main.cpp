@@ -23,6 +23,7 @@
 #include "mogo/http/mogo_agent_http_routes.hpp"
 #include "mogo/mogo_agent/application/agent_service.hpp"
 #include "mogo/mogo_agent/deepseek/deepseek_responses_provider.hpp"
+#include "mogo/mogo_agent/json/json_settings_repository.hpp"
 #include "mogo/mogo_agent/libhv/libhv_http_transport.hpp"
 #endif
 #include <atomic>
@@ -48,6 +49,7 @@ struct Options {
     int port = 8080;
     std::string database = "data/mogo.db";
     std::string profile = "data/user-profile.json";
+    std::string agent_settings = "data/mogo-agent-settings.json";
 };
 
 Options parseOptions(int argc, char** argv) {
@@ -58,6 +60,7 @@ Options parseOptions(int argc, char** argv) {
         else if (argument == "--port" && index + 1 < argc) options.port = std::stoi(argv[++index]);
         else if (argument == "--database" && index + 1 < argc) options.database = argv[++index];
         else if (argument == "--profile" && index + 1 < argc) options.profile = argv[++index];
+        else if (argument == "--agent-settings" && index + 1 < argc) options.agent_settings = argv[++index];
         else throw std::invalid_argument("Unknown or incomplete argument: " + argument);
     }
     return options;
@@ -101,8 +104,9 @@ int main(int argc, char** argv) {
 #endif
 #ifdef MOGO_FEATURE_MOGO_AGENT
         mogo::mogo_agent::LibhvHttpTransport agent_http_transport;
+        mogo::mogo_agent::JsonSettingsRepository agent_settings_repository(options.agent_settings);
         mogo::mogo_agent::DeepSeekResponsesProvider agent_provider(agent_http_transport);
-        mogo::mogo_agent::AgentService agent_service(agent_provider);
+        mogo::mogo_agent::AgentService agent_service(agent_provider, agent_settings_repository);
         mogo::http::MoGoAgentHttpRoutes agent_routes(agent_service);
         agent_routes.registerRoutes(router);
 #endif
@@ -124,6 +128,9 @@ int main(int argc, char** argv) {
 #endif
 #ifdef MOGO_FEATURE_USER_PROFILE
         std::cout << "User profile JSON: " << options.profile << '\n';
+#endif
+#ifdef MOGO_FEATURE_MOGO_AGENT
+        std::cout << "Agent settings JSON: " << options.agent_settings << '\n';
 #endif
         while (running) std::this_thread::sleep_for(std::chrono::milliseconds(200));
         server.stop();

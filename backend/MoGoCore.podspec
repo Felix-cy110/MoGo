@@ -42,10 +42,11 @@ Pod::Spec.new do |s|
   end
   if agent
     sources += ['features/mogo_agent/domain/**/*.{hpp,cpp}', 'features/mogo_agent/application/**/*.{hpp,cpp}',
-      'features/mogo_agent/infrastructure/deepseek/**/*.{hpp,cpp}', 'transports/native/src/mogo_agent_commands.cpp',
+      'features/mogo_agent/infrastructure/deepseek/**/*.{hpp,cpp}',
+      'features/mogo_agent/infrastructure/json/**/*.{hpp,cpp}', 'transports/native/src/mogo_agent_commands.cpp',
       'transports/contracts/include/mogo/contracts/mogo_agent_json.hpp']
     includes += ['features/mogo_agent/domain/include', 'features/mogo_agent/application/include',
-      'features/mogo_agent/infrastructure/deepseek/include']
+      'features/mogo_agent/infrastructure/deepseek/include', 'features/mogo_agent/infrastructure/json/include']
     definitions << 'MOGO_FEATURE_MOGO_AGENT=1'
     s.resource_bundles = {
       'MoGoAgentResources' => ['features/mogo_agent/resources/**/*.{md,json}']

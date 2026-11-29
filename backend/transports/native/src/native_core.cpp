@@ -18,6 +18,7 @@
 #include "mogo/mogo_agent/application/agent_service.hpp"
 #include "mogo/mogo_agent/deepseek/deepseek_responses_provider.hpp"
 #include "mogo/mogo_agent/deepseek/http_transport.hpp"
+#include "mogo/mogo_agent/json/json_settings_repository.hpp"
 #endif
 
 namespace mogo::native {
@@ -42,6 +43,7 @@ struct NativeCore::Impl {
 #endif
 #ifdef MOGO_FEATURE_MOGO_AGENT
     std::unique_ptr<mogo_agent::HttpTransport> agent_http_transport;
+    std::unique_ptr<mogo_agent::JsonSettingsRepository> agent_settings_repository;
     std::unique_ptr<mogo_agent::DeepSeekResponsesProvider> agent_provider;
     std::unique_ptr<mogo_agent::AgentService> agent;
 #endif
@@ -81,8 +83,10 @@ struct NativeCore::Impl {
 #endif
 #ifdef MOGO_FEATURE_MOGO_AGENT
         if (agent_http_transport) {
+            agent_settings_repository = std::make_unique<mogo_agent::JsonSettingsRepository>(
+                directory / "mogo-agent-settings.json");
             agent_provider = std::make_unique<mogo_agent::DeepSeekResponsesProvider>(*agent_http_transport);
-            agent = std::make_unique<mogo_agent::AgentService>(*agent_provider);
+            agent = std::make_unique<mogo_agent::AgentService>(*agent_provider, *agent_settings_repository);
         }
 #endif
     }
