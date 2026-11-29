@@ -1,6 +1,7 @@
 import React, { useEffect, useRef } from 'react';
 import { LoaderCircle } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
+import { formatJsonForDisplay } from '@mogo/mogo-agent-core';
 
 export function AgentTurnLog({ turns }) {
   const { t } = useTranslation();
@@ -46,9 +47,7 @@ export function AgentTurnLog({ turns }) {
                         {t('mogoAgentLogRequest')}
                       </dt>
                       <dd className="mt-1 overflow-x-auto">
-                        <pre className="whitespace-pre-wrap break-words font-mono text-xs leading-5 text-slate-800 dark:text-slate-200">
-                          {providerTurn.requestJson}
-                        </pre>
+                        <pre className="whitespace-pre-wrap break-words font-mono text-xs leading-5 text-slate-800 dark:text-slate-200">{formatJsonForDisplay(providerTurn.requestJson)}</pre>
                       </dd>
                     </div>
                     <div>
@@ -56,9 +55,7 @@ export function AgentTurnLog({ turns }) {
                         {t('mogoAgentLogResponse')}
                       </dt>
                       <dd className="mt-1 overflow-x-auto">
-                        <pre className="whitespace-pre-wrap break-words font-mono text-xs leading-5 text-slate-800 dark:text-slate-200">
-                          {providerTurn.responseJson}
-                        </pre>
+                        <pre className="whitespace-pre-wrap break-words font-mono text-xs leading-5 text-slate-800 dark:text-slate-200">{formatJsonForDisplay(providerTurn.responseJson)}</pre>
                       </dd>
                     </div>
                   </dl>

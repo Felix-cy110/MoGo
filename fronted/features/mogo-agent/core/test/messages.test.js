@@ -1,6 +1,28 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createMoGoAgentApi, mogoAgentErrorKey, mogoAgentMessages } from '../src/index.js';
+import {
+  createMoGoAgentApi,
+  formatJsonForDisplay,
+  mogoAgentErrorKey,
+  mogoAgentMessages,
+} from '../src/index.js';
+
+test('formats Provider JSON for logs without discarding invalid raw content', () => {
+  assert.equal(
+    formatJsonForDisplay('{"input":[{"role":"user","content":"你好"}]}'),
+    [
+      '{',
+      '  "input": [',
+      '    {',
+      '      "role": "user",',
+      '      "content": "你好"',
+      '    }',
+      '  ]',
+      '}',
+    ].join('\n'),
+  );
+  assert.equal(formatJsonForDisplay('{invalid json'), '{invalid json');
+});
 
 test('keeps MoGo Agent messages aligned across supported languages', () => {
   assert.deepEqual(
