@@ -1,7 +1,58 @@
-import React, { useEffect, useRef } from 'react';
-import { LoaderCircle } from 'lucide-react';
+import React, { useEffect, useId, useRef, useState } from 'react';
+import { ChevronDown, LoaderCircle } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { formatJsonForDisplay } from '@mogo/mogo-agent-core';
+
+function ProviderTurnLog({ title, requestJson, responseJson, requestLabel, responseLabel }) {
+  const [isExpanded, setIsExpanded] = useState(true);
+  const contentId = useId();
+
+  return (
+    <article className="border-b border-slate-200 dark:border-slate-800">
+      <h3>
+        <button
+          type="button"
+          className="flex w-full cursor-pointer items-center justify-between gap-3 px-5 py-4 text-left"
+          aria-expanded={isExpanded}
+          aria-controls={contentId}
+          onClick={() => setIsExpanded((expanded) => !expanded)}
+        >
+          <span className="text-xs font-semibold text-slate-500 dark:text-slate-400">{title}</span>
+          <ChevronDown
+            className={`shrink-0 text-slate-400 transition-transform duration-200 motion-reduce:transition-none dark:text-slate-500 ${isExpanded ? 'rotate-180' : ''}`}
+            size={15}
+            aria-hidden="true"
+          />
+        </button>
+      </h3>
+      <div
+        id={contentId}
+        className={`grid transition-[grid-template-rows,opacity] duration-200 ease-out motion-reduce:transition-none ${isExpanded ? 'grid-rows-[1fr] opacity-100' : 'grid-rows-[0fr] opacity-0'}`}
+      >
+        <div className="min-h-0 overflow-hidden">
+          <dl className="space-y-4 px-5 pb-4">
+            <div>
+              <dt className="text-[11px] font-semibold uppercase text-slate-500 dark:text-slate-400">
+                {requestLabel}
+              </dt>
+              <dd className="mt-1 overflow-x-auto">
+                <pre className="whitespace-pre-wrap break-words font-mono text-xs leading-5 text-slate-800 dark:text-slate-200">{formatJsonForDisplay(requestJson)}</pre>
+              </dd>
+            </div>
+            <div>
+              <dt className="text-[11px] font-semibold uppercase text-slate-500 dark:text-slate-400">
+                {responseLabel}
+              </dt>
+              <dd className="mt-1 overflow-x-auto">
+                <pre className="whitespace-pre-wrap break-words font-mono text-xs leading-5 text-slate-800 dark:text-slate-200">{formatJsonForDisplay(responseJson)}</pre>
+              </dd>
+            </div>
+          </dl>
+        </div>
+      </div>
+    </article>
+  );
+}
 
 export function AgentTurnLog({ turns }) {
   const { t } = useTranslation();
@@ -31,35 +82,17 @@ export function AgentTurnLog({ turns }) {
             const providerTurns = Array.isArray(turn.providerTurns) ? turn.providerTurns : [];
             if (providerTurns.length) {
               return providerTurns.map((providerTurn, providerTurnIndex) => (
-                <article
+                <ProviderTurnLog
                   key={`${turn.id}-${providerTurnIndex}`}
-                  className="border-b border-slate-200 px-5 py-4 dark:border-slate-800"
-                >
-                  <h3 className="text-xs font-semibold text-slate-500 dark:text-slate-400">
-                    {t('mogoAgentLogTurn', {
-                      requestNumber: requestIndex + 1,
-                      turnNumber: providerTurnIndex + 1,
-                    })}
-                  </h3>
-                  <dl className="mt-3 space-y-4">
-                    <div>
-                      <dt className="text-[11px] font-semibold uppercase text-slate-500 dark:text-slate-400">
-                        {t('mogoAgentLogRequest')}
-                      </dt>
-                      <dd className="mt-1 overflow-x-auto">
-                        <pre className="whitespace-pre-wrap break-words font-mono text-xs leading-5 text-slate-800 dark:text-slate-200">{formatJsonForDisplay(providerTurn.requestJson)}</pre>
-                      </dd>
-                    </div>
-                    <div>
-                      <dt className="text-[11px] font-semibold uppercase text-slate-500 dark:text-slate-400">
-                        {t('mogoAgentLogResponse')}
-                      </dt>
-                      <dd className="mt-1 overflow-x-auto">
-                        <pre className="whitespace-pre-wrap break-words font-mono text-xs leading-5 text-slate-800 dark:text-slate-200">{formatJsonForDisplay(providerTurn.responseJson)}</pre>
-                      </dd>
-                    </div>
-                  </dl>
-                </article>
+                  title={t('mogoAgentLogTurn', {
+                    requestNumber: requestIndex + 1,
+                    turnNumber: providerTurnIndex + 1,
+                  })}
+                  requestJson={providerTurn.requestJson}
+                  responseJson={providerTurn.responseJson}
+                  requestLabel={t('mogoAgentLogRequest')}
+                  responseLabel={t('mogoAgentLogResponse')}
+                />
               ));
             }
 
