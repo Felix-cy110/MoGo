@@ -1,7 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { ArrowLeft, ChevronRight } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
-import { createMoGoAgentApi } from '@mogo/mogo-agent-core';
+import { API_KEY_MASK, createMoGoAgentApi } from '@mogo/mogo-agent-core';
 import { FormFieldRow } from '../../components/FormFieldRow';
 import { AppControls } from '../../components/AppControls';
 import { NoticeDialog } from '../../components/NoticeDialog';
@@ -87,11 +87,11 @@ export function SettingsScreen({ onBack, isDark, onToggleTheme, onOpenDataManage
             <div>
               <input
                 id="mogo-agent-api-key"
-                className="form-row-field"
                 type="password"
                 autoComplete="off"
                 spellCheck="false"
-                placeholder={t(apiKeyConfigured ? 'mogoAgentApiKeyReplacePlaceholder' : 'mogoAgentApiKeyPlaceholder')}
+                className={`form-row-field api-key-mask${apiKeyConfigured && !apiKey ? ' is-configured' : ''}`}
+                placeholder={apiKeyConfigured && !apiKey ? API_KEY_MASK : t('mogoAgentApiKeyPlaceholder')}
                 value={apiKey}
                 onChange={event => setApiKey(event.target.value)}
                 disabled={settingsBusy}

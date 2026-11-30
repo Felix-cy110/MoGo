@@ -4,6 +4,7 @@ import { Alert, Appearance, TextInput } from 'react-native';
 import { pick } from '@react-native-documents/picker';
 import Share from 'react-native-share';
 import AsyncStorage from '@react-native-async-storage/async-storage';
+import { API_KEY_MASK } from '@mogo/mogo-agent-core';
 import i18n, { resources } from '../src/platform/i18n';
 import { PreferencesProvider } from '../src/platform/PreferencesProvider';
 import HomeScreen from '../src/screens/HomeScreen';
@@ -268,11 +269,12 @@ test('mobile settings autosaves the MoGo Agent API Key without a save button', a
     });
     expect(input.props.value).toBe('');
     expect(input.props.secureTextEntry).toBe(true);
-    expect(input.props.placeholder).toBe(i18n.t('mogoAgentApiKeyReplacePlaceholder'));
+    expect(input.props.placeholder).toBe(API_KEY_MASK);
     expect(tree.root.findAllByType(Action)).toHaveLength(0);
 
     await act(async () => input.props.onChangeText('next-key'));
     expect(input.props.value).toBe('next-key');
+    expect(input.props.placeholder).toBe(i18n.t('mogoAgentApiKeyPlaceholder'));
     expect(agentApi.saveSettings).not.toHaveBeenCalled();
     await act(async () => {
       jest.advanceTimersByTime(500);
