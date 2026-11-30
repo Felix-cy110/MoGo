@@ -1,8 +1,8 @@
-import React, { useEffect, useState } from 'react';
-import { Alert, StyleSheet } from 'react-native';
+import React, { useEffect, useRef, useState } from 'react';
+import { Alert } from 'react-native';
 import { useTranslation } from 'react-i18next';
 import { usePreferences } from '../platform/PreferencesProvider';
-import { Action, Field, Label, LinkRow, Page, Section } from '../components/Primitives';
+import { Field, LinkRow, Page, Section } from '../components/Primitives';
 import ChoiceField from '../components/ChoiceField';
 
 const emptyAgentApi = {
@@ -19,6 +19,7 @@ export default function SettingsScreen({
   const [apiKey, setApiKey] = useState('');
   const [apiKeyConfigured, setApiKeyConfigured] = useState(false);
   const [loading, setLoading] = useState(true);
+  const savedApiKeyRef = useRef(null);
 
   useEffect(() => {
     let active = true;
@@ -36,16 +37,21 @@ export default function SettingsScreen({
     return () => { active = false; };
   }, [agentApi, t]);
 
-  const saveApiKey = async () => {
-    try {
-      const settings = await agentApi.saveSettings(apiKey);
-      setApiKey('');
-      setApiKeyConfigured(Boolean(settings.apiKeyConfigured));
-      Alert.alert(t('mogoAgentApiKeySaved'), '', [{ text: t('confirm') }], { cancelable: false });
-    } catch {
-      Alert.alert(t('mogoAgentSettingsSaveFailed'), '', [{ text: t('confirm') }], { cancelable: false });
-    }
-  };
+  useEffect(() => {
+    const value = apiKey.trim();
+    if (loading || !value || value === savedApiKeyRef.current) return undefined;
+    const timer = setTimeout(() => {
+      agentApi.saveSettings(apiKey)
+        .then(settings => {
+          savedApiKeyRef.current = value;
+          setApiKeyConfigured(Boolean(settings.apiKeyConfigured));
+        })
+        .catch(() => {
+          Alert.alert(t('mogoAgentSettingsSaveFailed'), '', [{ text: t('confirm') }], { cancelable: false });
+        });
+    }, 500);
+    return () => clearTimeout(timer);
+  }, [apiKey, loading, agentApi, t]);
 
   return (
     <Page>
@@ -78,18 +84,6 @@ export default function SettingsScreen({
           autoCorrect={false}
           editable={!loading}
         />
-        {apiKeyConfigured && (
-          <Label style={styles.apiKeyStatus}>
-            {t('mogoAgentApiKeyConfigured')}
-          </Label>
-        )}
-        <Action
-          title={t('mogoAgentApiKeySave')}
-          onPress={saveApiKey}
-          disabled={loading || !apiKey.trim()}
-          variant="primary"
-          style={styles.saveApiKey}
-        />
       </Section>
       <Section>
         <LinkRow
@@ -100,16 +94,3 @@ export default function SettingsScreen({
     </Page>
   );
 }
-
-const styles = StyleSheet.create({
-  apiKeyStatus: {
-    paddingHorizontal: 12,
-    paddingTop: 4,
-    fontSize: 12,
-    lineHeight: 18,
-  },
-  saveApiKey: {
-    marginHorizontal: 12,
-    marginBottom: 12,
-  },
-});
