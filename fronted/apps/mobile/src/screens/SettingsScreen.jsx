@@ -1,6 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { Alert } from 'react-native';
 import { useTranslation } from 'react-i18next';
+import { API_KEY_MASK } from '@mogo/mogo-agent-core';
 import { usePreferences } from '../platform/PreferencesProvider';
 import { Field, LinkRow, Page, Section } from '../components/Primitives';
 import ChoiceField from '../components/ChoiceField';
@@ -15,7 +16,7 @@ export default function SettingsScreen({
   navigate = () => {},
 }) {
   const { t, i18n } = useTranslation();
-  const { theme, update } = usePreferences();
+  const { theme, update, colors } = usePreferences();
   const [apiKey, setApiKey] = useState('');
   const [apiKeyConfigured, setApiKeyConfigured] = useState(false);
   const [loading, setLoading] = useState(true);
@@ -78,7 +79,8 @@ export default function SettingsScreen({
           label={t('mogoAgentApiKey')}
           value={apiKey}
           onChangeText={setApiKey}
-          placeholder={t(apiKeyConfigured ? 'mogoAgentApiKeyReplacePlaceholder' : 'mogoAgentApiKeyPlaceholder')}
+          placeholder={apiKeyConfigured && !apiKey ? API_KEY_MASK : t('mogoAgentApiKeyPlaceholder')}
+          placeholderTextColor={apiKeyConfigured && !apiKey ? colors.text : colors.muted}
           secureTextEntry
           autoCapitalize="none"
           autoCorrect={false}

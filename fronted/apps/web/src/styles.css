@@ -225,6 +225,9 @@ button, input, select, textarea { font: inherit; }
 .dark .form-row-action:hover,
 .dark .form-row-submit:hover { color: #f8fafc; }
 
+.api-key-mask.is-configured::placeholder { color: #1e293b; opacity: 1; }
+.dark .api-key-mask.is-configured::placeholder { color: #e2e8f0; opacity: 1; }
+
 @media (max-width: 420px) {
   .form-row {
     grid-template-columns: minmax(5.5rem, 34%) minmax(0, 1fr);
