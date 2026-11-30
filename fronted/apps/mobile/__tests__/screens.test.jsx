@@ -255,28 +255,34 @@ test('MoGo Agent shows the backend missing-key error', async () => {
   );
 });
 
-test('mobile settings loads and persists the MoGo Agent API Key', async () => {
-  const agentApi = {
-    getSettings: jest.fn(async () => ({ apiKeyConfigured: true })),
-    saveSettings: jest.fn(async () => ({ apiKeyConfigured: true })),
-  };
-  await render(<SettingsScreen agentApi={agentApi} />);
-  const input = tree.root.findByProps({
-    accessibilityLabel: i18n.t('mogoAgentApiKey'),
-  });
-  expect(input.props.value).toBe('');
-  expect(input.props.secureTextEntry).toBe(true);
-  expect(input.props.placeholder).toBe(i18n.t('mogoAgentApiKeyReplacePlaceholder'));
-  await act(async () => input.props.onChangeText('next-key'));
-  const save = tree.root.findByProps({ title: i18n.t('mogoAgentApiKeySave') });
-  await act(async () => save.props.onPress());
-  expect(agentApi.saveSettings).toHaveBeenCalledWith('next-key');
-  expect(Alert.alert).toHaveBeenLastCalledWith(
-    i18n.t('mogoAgentApiKeySaved'),
-    '',
-    expect.any(Array),
-    expect.any(Object),
-  );
+test('mobile settings autosaves the MoGo Agent API Key without a save button', async () => {
+  jest.useFakeTimers();
+  try {
+    const agentApi = {
+      getSettings: jest.fn(async () => ({ apiKeyConfigured: true })),
+      saveSettings: jest.fn(async () => ({ apiKeyConfigured: true })),
+    };
+    await render(<SettingsScreen agentApi={agentApi} />);
+    const input = tree.root.findByProps({
+      accessibilityLabel: i18n.t('mogoAgentApiKey'),
+    });
+    expect(input.props.value).toBe('');
+    expect(input.props.secureTextEntry).toBe(true);
+    expect(input.props.placeholder).toBe(i18n.t('mogoAgentApiKeyReplacePlaceholder'));
+    expect(tree.root.findAllByType(Action)).toHaveLength(0);
+
+    await act(async () => input.props.onChangeText('next-key'));
+    expect(input.props.value).toBe('next-key');
+    expect(agentApi.saveSettings).not.toHaveBeenCalled();
+    await act(async () => {
+      jest.advanceTimersByTime(500);
+    });
+    expect(agentApi.saveSettings).toHaveBeenCalledWith('next-key');
+    expect(input.props.value).toBe('next-key');
+    expect(Alert.alert).not.toHaveBeenCalled();
+  } finally {
+    jest.useRealTimers();
+  }
 });
 
 test('finance uses shared rules, sorts Other last and edits by pressing an expense', async () => {

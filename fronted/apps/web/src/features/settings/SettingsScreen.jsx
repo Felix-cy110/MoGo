@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { ArrowLeft, ChevronRight } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { createMoGoAgentApi } from '@mogo/mogo-agent-core';
@@ -16,6 +16,7 @@ export function SettingsScreen({ onBack, isDark, onToggleTheme, onOpenDataManage
   const [apiKeyConfigured, setApiKeyConfigured] = useState(false);
   const [settingsBusy, setSettingsBusy] = useState(true);
   const [noticeKey, setNoticeKey] = useState(null);
+  const savedApiKeyRef = useRef(null);
   const language = i18n.resolvedLanguage || i18n.language;
 
   useEffect(() => {
@@ -39,19 +40,21 @@ export function SettingsScreen({ onBack, isDark, onToggleTheme, onOpenDataManage
     return () => { active = false; };
   }, [agentClient]);
 
-  const saveApiKey = async () => {
-    setSettingsBusy(true);
-    try {
-      const settings = await agentClient.saveSettings(apiKey);
-      setApiKey('');
-      setApiKeyConfigured(Boolean(settings.apiKeyConfigured));
-      setNoticeKey('mogoAgentApiKeySaved');
-    } catch {
-      setNoticeKey('mogoAgentSettingsSaveFailed');
-    } finally {
-      setSettingsBusy(false);
-    }
-  };
+  useEffect(() => {
+    const value = apiKey.trim();
+    if (settingsBusy || !value || value === savedApiKeyRef.current) return undefined;
+    const timer = window.setTimeout(() => {
+      agentClient.saveSettings(apiKey)
+        .then(settings => {
+          savedApiKeyRef.current = value;
+          setApiKeyConfigured(Boolean(settings.apiKeyConfigured));
+        })
+        .catch(() => {
+          setNoticeKey('mogoAgentSettingsSaveFailed');
+        });
+    }, 500);
+    return () => window.clearTimeout(timer);
+  }, [apiKey, settingsBusy, agentClient]);
 
   return (
     <main className="min-h-screen bg-white text-slate-900 transition-colors dark:bg-slate-950 dark:text-slate-100">
@@ -93,8 +96,6 @@ export function SettingsScreen({ onBack, isDark, onToggleTheme, onOpenDataManage
                 onChange={event => setApiKey(event.target.value)}
                 disabled={settingsBusy}
               />
-              {apiKeyConfigured && <p className="mt-1 text-xs leading-5 text-slate-600 dark:text-slate-300">{t('mogoAgentApiKeyConfigured')}</p>}
-              <button className="button-primary mt-3 w-full" type="button" disabled={settingsBusy || !apiKey.trim()} onClick={saveApiKey}>{t('mogoAgentApiKeySave')}</button>
             </div>
           </FormFieldRow>
           <button className="settings-link-row" type="button" onClick={onOpenDataManagement}>
