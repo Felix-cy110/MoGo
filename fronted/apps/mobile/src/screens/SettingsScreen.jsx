@@ -83,9 +83,6 @@ export default function SettingsScreen({
             {t('mogoAgentApiKeyConfigured')}
           </Label>
         )}
-        <Label muted style={styles.apiKeyHint}>
-          {t('mogoAgentApiKeyHint')}
-        </Label>
         <Action
           title={t('mogoAgentApiKeySave')}
           onPress={saveApiKey}
@@ -105,13 +102,6 @@ export default function SettingsScreen({
 }
 
 const styles = StyleSheet.create({
-  apiKeyHint: {
-    paddingHorizontal: 12,
-    paddingTop: 4,
-    paddingBottom: 10,
-    fontSize: 12,
-    lineHeight: 18,
-  },
   apiKeyStatus: {
     paddingHorizontal: 12,
     paddingTop: 4,
