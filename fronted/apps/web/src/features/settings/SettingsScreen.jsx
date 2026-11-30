@@ -94,7 +94,6 @@ export function SettingsScreen({ onBack, isDark, onToggleTheme, onOpenDataManage
                 disabled={settingsBusy}
               />
               {apiKeyConfigured && <p className="mt-1 text-xs leading-5 text-slate-600 dark:text-slate-300">{t('mogoAgentApiKeyConfigured')}</p>}
-              <p className="mt-1 text-xs leading-5 text-slate-500 dark:text-slate-400">{t('mogoAgentApiKeyHint')}</p>
               <button className="button-primary mt-3 w-full" type="button" disabled={settingsBusy || !apiKey.trim()} onClick={saveApiKey}>{t('mogoAgentApiKeySave')}</button>
             </div>
           </FormFieldRow>
