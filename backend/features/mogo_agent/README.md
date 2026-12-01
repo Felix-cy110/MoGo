@@ -10,6 +10,7 @@
 | `application` | Agent 用例与模型提供方接口 |
 | `infrastructure/deepseek` | Responses API 请求构造、响应解析和错误归一化 |
 | `infrastructure/libhv` | Web 调试后端使用的 HTTPS transport |
+| `infrastructure/sqlite` | Agent Turn 与 Provider Turn 日志的异步持久化 |
 | `resources/config` | DeepSeek 官方提供方与模型的非敏感配置 |
 | `resources/prompts` | 基础系统提示词、Agent 认知和用户认知模板 |
 | `resources/skills` | 可按需加载的 Skill |
@@ -18,3 +19,5 @@
 | `resources/registries` | Skill 与普通 Tool 的多对多关系 |
 
 所有实现细则见 [AGENTS.md](AGENTS.md)。
+
+MoGo Agent 不建立 session。连续上下文仍由进程内 FIFO 短期记忆维护；SQLite 只保存可按设备本地日期筛选的 Turn 日志，不参与上下文恢复。日志写入由后台队列串行执行，不阻塞 Provider 响应主链路。

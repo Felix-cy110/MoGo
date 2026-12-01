@@ -1,0 +1,220 @@
+#include "mogo/mogo_agent/sqlite/sqlite_turn_log_repository.hpp"
+
+#include "migration.hpp"
+#include "mogo/core_shared/sqlite_statement.hpp"
+
+#include <algorithm>
+#include <chrono>
+#include <ctime>
+#include <iomanip>
+#include <sstream>
+#include <stdexcept>
+#include <utility>
+
+namespace mogo::mogo_agent {
+namespace {
+
+struct LogTimestamp {
+    std::string utc;
+    std::string local_date;
+};
+
+LogTimestamp currentTimestamp() {
+    const auto now = std::chrono::system_clock::now();
+    const auto time = std::chrono::system_clock::to_time_t(now);
+    std::tm utc{};
+    std::tm local{};
+#if defined(_WIN32)
+    gmtime_s(&utc, &time);
+    localtime_s(&local, &time);
+#else
+    gmtime_r(&time, &utc);
+    localtime_r(&time, &local);
+#endif
+    const auto milliseconds = std::chrono::duration_cast<std::chrono::milliseconds>(
+                                  now.time_since_epoch()) %
+        std::chrono::seconds(1);
+    std::ostringstream utc_output;
+    utc_output << std::put_time(&utc, "%Y-%m-%dT%H:%M:%S") << '.' << std::setw(3)
+               << std::setfill('0') << milliseconds.count() << 'Z';
+    std::ostringstream date_output;
+    date_output << std::put_time(&local, "%Y-%m-%d");
+    return {.utc = utc_output.str(), .local_date = date_output.str()};
+}
+
+std::string statusValue(AgentTurnLogStatus status) {
+    return status == AgentTurnLogStatus::completed ? "completed" : "failed";
+}
+
+AgentTurnLogStatus readStatus(const std::string& status) {
+    if (status == "completed") return AgentTurnLogStatus::completed;
+    if (status == "failed") return AgentTurnLogStatus::failed;
+    throw std::runtime_error("Invalid MoGo Agent turn log status");
+}
+
+void bindOptional(core_shared::Statement& statement, int index,
+                  const std::optional<std::string>& value) {
+    if (value) statement.bind(index, *value);
+    else statement.bindNull(index);
+}
+
+}  // namespace
+
+SqliteTurnLogRepository::SqliteTurnLogRepository(const std::string& path) : database_(path) {
+    database_.execute(turnLogSchema);
+    writer_ = std::thread([this] { runWriter(); });
+}
+
+SqliteTurnLogRepository::~SqliteTurnLogRepository() {
+    {
+        std::lock_guard lock(queue_mutex_);
+        stopping_ = true;
+    }
+    queue_changed_.notify_one();
+    if (writer_.joinable()) writer_.join();
+}
+
+void SqliteTurnLogRepository::appendAsync(AgentTurnLogDraft draft) {
+    {
+        std::lock_guard lock(queue_mutex_);
+        if (stopping_) throw std::runtime_error("MoGo Agent turn log repository is stopping");
+        const auto timestamp = currentTimestamp();
+        pending_.push_back({
+            .sequence = ++enqueued_sequence_,
+            .draft = std::move(draft),
+            .created_at = timestamp.utc,
+            .log_date = timestamp.local_date,
+        });
+    }
+    queue_changed_.notify_one();
+}
+
+void SqliteTurnLogRepository::runWriter() {
+    while (true) {
+        QueuedLog queued;
+        {
+            std::unique_lock lock(queue_mutex_);
+            queue_changed_.wait(lock, [this] { return stopping_ || !pending_.empty(); });
+            if (pending_.empty() && stopping_) return;
+            queued = std::move(pending_.front());
+            pending_.pop_front();
+        }
+
+        try {
+            appendNow(queued);
+        } catch (...) {
+            std::lock_guard lock(queue_mutex_);
+            write_failures_.push_back({
+                .sequence = queued.sequence,
+                .error = std::current_exception(),
+            });
+        }
+
+        {
+            std::lock_guard lock(queue_mutex_);
+            completed_sequence_ = queued.sequence;
+            queue_drained_.notify_all();
+        }
+    }
+}
+
+void SqliteTurnLogRepository::appendNow(const QueuedLog& queued) {
+    std::lock_guard lock(database_mutex_);
+    const auto& draft = queued.draft;
+    database_.execute("BEGIN IMMEDIATE");
+    try {
+        core_shared::Statement insert_turn(database_.handle(), R"SQL(
+INSERT INTO mogo_agent_turn_logs
+    (input, output, response_id, status, error_code, created_at, log_date)
+VALUES (?, ?, ?, ?, ?, ?, ?)
+)SQL");
+        insert_turn.bind(1, draft.input);
+        insert_turn.bind(2, draft.output);
+        bindOptional(insert_turn, 3, draft.response_id);
+        insert_turn.bind(4, statusValue(draft.status));
+        bindOptional(insert_turn, 5, draft.error_code);
+        insert_turn.bind(6, queued.created_at);
+        insert_turn.bind(7, queued.log_date);
+        insert_turn.execute();
+
+        const auto id = sqlite3_last_insert_rowid(database_.handle());
+        for (std::size_t index = 0; index < draft.provider_turns.size(); ++index) {
+            core_shared::Statement insert_provider_turn(database_.handle(), R"SQL(
+INSERT INTO mogo_agent_provider_turn_logs
+    (agent_turn_id, sequence_number, request_json, response_json)
+VALUES (?, ?, ?, ?)
+)SQL");
+            insert_provider_turn.bind(1, id);
+            insert_provider_turn.bind(2, static_cast<std::int64_t>(index));
+            insert_provider_turn.bind(3, draft.provider_turns[index].request_json);
+            insert_provider_turn.bind(4, draft.provider_turns[index].response_json);
+            insert_provider_turn.execute();
+        }
+        database_.execute("COMMIT");
+    } catch (...) {
+        try {
+            database_.execute("ROLLBACK");
+        } catch (...) {
+            // Keep the original persistence error.
+        }
+        throw;
+    }
+}
+
+void SqliteTurnLogRepository::waitForPendingWrites() {
+    std::unique_lock lock(queue_mutex_);
+    const auto target_sequence = enqueued_sequence_;
+    queue_drained_.wait(lock, [this, target_sequence] {
+        return completed_sequence_ >= target_sequence;
+    });
+    const auto failure = std::find_if(
+        write_failures_.begin(), write_failures_.end(),
+        [target_sequence](const WriteFailure& item) { return item.sequence <= target_sequence; });
+    if (failure != write_failures_.end()) {
+        auto error = failure->error;
+        write_failures_.erase(failure);
+        lock.unlock();
+        std::rethrow_exception(error);
+    }
+}
+
+std::vector<AgentTurnLog> SqliteTurnLogRepository::listByDate(const std::string& date) {
+    waitForPendingWrites();
+    std::lock_guard lock(database_mutex_);
+    core_shared::Statement query(database_.handle(), R"SQL(
+SELECT logs.id, logs.input, logs.output, logs.response_id, logs.status, logs.error_code,
+       logs.created_at, logs.log_date, provider.id, provider.request_json,
+       provider.response_json
+FROM mogo_agent_turn_logs logs
+LEFT JOIN mogo_agent_provider_turn_logs provider ON provider.agent_turn_id = logs.id
+WHERE logs.log_date = ?
+ORDER BY logs.created_at ASC, logs.id ASC, provider.sequence_number ASC
+)SQL");
+    query.bind(1, date);
+
+    std::vector<AgentTurnLog> logs;
+    while (query.row()) {
+        const auto id = query.integer(0);
+        if (logs.empty() || logs.back().id != id) {
+            AgentTurnLog log;
+            log.input = query.text(1);
+            log.output = query.text(2);
+            log.response_id = query.optionalText(3);
+            log.status = readStatus(query.text(4));
+            log.error_code = query.optionalText(5);
+            log.id = id;
+            log.created_at = query.text(6);
+            log.log_date = query.text(7);
+            logs.push_back(std::move(log));
+        }
+        if (query.integer(8) != 0) {
+            logs.back().provider_turns.push_back({
+                .request_json = query.text(9),
+                .response_json = query.text(10),
+            });
+        }
+    }
+    return logs;
+}
+
+}  // namespace mogo::mogo_agent

@@ -44,6 +44,11 @@ test('native adapter keeps shared Hook method contracts without fetch', async ()
     'agent.getSettings',
     '{}',
   );
+  await apis.agent.getTurnLogs('2026-12-01');
+  expect(bridge.execute).toHaveBeenLastCalledWith(
+    'agent.getTurnLogs',
+    '{"date":"2026-12-01"}',
+  );
   await apis.agent.saveSettings('secret');
   expect(bridge.execute).toHaveBeenLastCalledWith(
     'agent.saveSettings',

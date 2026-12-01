@@ -1,7 +1,7 @@
 import React, { useEffect, useId, useRef, useState } from 'react';
-import { ChevronDown, LoaderCircle } from 'lucide-react';
+import { ChevronDown, LoaderCircle, RefreshCw } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
-import { formatJsonForDisplay } from '@mogo/mogo-agent-core';
+import { formatJsonForDisplay, mogoAgentErrorKey } from '@mogo/mogo-agent-core';
 
 function ProviderTurnLog({ title, requestJson, responseJson, requestLabel, responseLabel }) {
   const [isExpanded, setIsExpanded] = useState(true);
@@ -55,13 +55,16 @@ function ProviderTurnLog({ title, requestJson, responseJson, requestLabel, respo
   );
 }
 
-export function AgentTurnLog({ turns }) {
+export function AgentTurnLog({
+  turns,
+  date,
+  onDateChange,
+  loading,
+  loadFailed,
+  onRetry,
+}) {
   const { t } = useTranslation();
   const scrollRef = useRef(null);
-  const providerTurnCount = turns.reduce(
-    (count, turn) => count + (Array.isArray(turn.providerTurns) ? turn.providerTurns.length : 0),
-    0,
-  );
 
   useEffect(() => {
     const container = scrollRef.current;
@@ -70,15 +73,46 @@ export function AgentTurnLog({ turns }) {
 
   return (
     <aside className="flex min-h-[50vh] min-w-0 flex-col border-t border-slate-200 bg-slate-50/60 dark:border-slate-800 dark:bg-slate-900/30 md:min-h-0 md:border-l md:border-t-0">
-      <div className="flex min-h-12 shrink-0 items-center justify-between gap-4 border-b border-slate-200 px-5 dark:border-slate-800">
-        <h2 className="text-sm font-semibold">{t('mogoAgentLogTitle')}</h2>
-        <span className="text-xs text-slate-500 dark:text-slate-400">
-          {t('mogoAgentLogCount', { count: providerTurnCount })}
+      <div className="flex min-h-12 shrink-0 items-center gap-3 border-b border-slate-200 px-5 dark:border-slate-800">
+        <div className="flex min-w-0 flex-1 items-center gap-3">
+          <h2 className="shrink-0 text-sm font-semibold">{t('mogoAgentLogTitle')}</h2>
+          <label className="min-w-0">
+            <span className="sr-only">{t('mogoAgentLogDate')}</span>
+            <input
+              type="date"
+              value={date}
+              onChange={event => {
+                if (event.target.value) onDateChange(event.target.value);
+              }}
+              aria-label={t('mogoAgentLogDate')}
+              className="min-w-0 rounded border border-slate-300 bg-white px-2 py-1 text-xs text-slate-700 outline-none focus:border-slate-500 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200 dark:focus:border-slate-400"
+            />
+          </label>
+        </div>
+        <span className="shrink-0 text-xs text-slate-500 dark:text-slate-400">
+          {t('mogoAgentLogCount', { count: turns.length })}
         </span>
       </div>
 
       <div ref={scrollRef} className="min-h-0 flex-1 overflow-y-auto" aria-live="polite">
-        {turns.length ? (
+        {loading ? (
+          <div className="flex h-full min-h-48 items-center justify-center text-slate-500 dark:text-slate-400">
+            <LoaderCircle className="animate-spin" size={18} aria-hidden="true" />
+          </div>
+        ) : loadFailed ? (
+          <div className="flex h-full min-h-48 flex-col items-center justify-center gap-3 px-5 text-center text-sm text-slate-500 dark:text-slate-400">
+            <p>{t('mogoAgentLogLoadFailed')}</p>
+            <button
+              type="button"
+              className="inline-flex h-8 w-8 items-center justify-center rounded border border-slate-300 bg-white text-slate-700 transition hover:border-slate-400 hover:text-slate-950 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300 dark:hover:border-slate-600 dark:hover:text-white"
+              onClick={onRetry}
+              aria-label={t('mogoAgentLogRetry')}
+              title={t('mogoAgentLogRetry')}
+            >
+              <RefreshCw size={15} aria-hidden="true" />
+            </button>
+          </div>
+        ) : turns.length ? (
           turns.flatMap((turn, requestIndex) => {
             const providerTurns = Array.isArray(turn.providerTurns) ? turn.providerTurns : [];
             if (providerTurns.length) {
@@ -118,7 +152,7 @@ export function AgentTurnLog({ turns }) {
                         {t('mogoAgentLogInputUnavailable')}
                       </p>
                       <p className="text-red-700 dark:text-red-300">
-                        {t(turn.errorKey || 'mogoAgentLogFailed')}
+                        {t(turn.errorKey || mogoAgentErrorKey({ code: turn.errorCode }))}
                       </p>
                     </div>
                   )}

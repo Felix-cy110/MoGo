@@ -19,6 +19,7 @@
 #include "mogo/mogo_agent/deepseek/deepseek_responses_provider.hpp"
 #include "mogo/mogo_agent/deepseek/http_transport.hpp"
 #include "mogo/mogo_agent/json/json_settings_repository.hpp"
+#include "mogo/mogo_agent/sqlite/sqlite_turn_log_repository.hpp"
 #endif
 
 namespace mogo::native {
@@ -44,6 +45,7 @@ struct NativeCore::Impl {
 #ifdef MOGO_FEATURE_MOGO_AGENT
     std::unique_ptr<mogo_agent::HttpTransport> agent_http_transport;
     std::unique_ptr<mogo_agent::JsonSettingsRepository> agent_settings_repository;
+    std::unique_ptr<mogo_agent::SqliteTurnLogRepository> agent_log_repository;
     std::unique_ptr<mogo_agent::DeepSeekResponsesProvider> agent_provider;
     std::unique_ptr<mogo_agent::AgentService> agent;
 #endif
@@ -85,8 +87,11 @@ struct NativeCore::Impl {
         if (agent_http_transport) {
             agent_settings_repository = std::make_unique<mogo_agent::JsonSettingsRepository>(
                 directory / "mogo-agent-settings.json");
+            agent_log_repository = std::make_unique<mogo_agent::SqliteTurnLogRepository>(
+                (directory / "mogo.db").string());
             agent_provider = std::make_unique<mogo_agent::DeepSeekResponsesProvider>(*agent_http_transport);
-            agent = std::make_unique<mogo_agent::AgentService>(*agent_provider, *agent_settings_repository);
+            agent = std::make_unique<mogo_agent::AgentService>(
+                *agent_provider, *agent_settings_repository, *agent_log_repository);
         }
 #endif
     }
@@ -103,6 +108,10 @@ struct NativeCore::Impl {
 #ifdef MOGO_FEATURE_USER_PROFILE
         profile.reset();
         profile_repository.reset();
+#endif
+#ifdef MOGO_FEATURE_MOGO_AGENT
+        agent.reset();
+        agent_log_repository.reset();
 #endif
         initializeFeatures();
     }

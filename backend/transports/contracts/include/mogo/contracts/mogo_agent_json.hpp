@@ -45,4 +45,35 @@ Json responseJson(const ::mogo::mogo_agent::AgentRunResult& result) {
     };
 }
 
+template <typename Json>
+Json turnLogJson(const ::mogo::mogo_agent::AgentTurnLog& log) {
+    auto provider_turns = Json::array();
+    for (const auto& turn : log.provider_turns) {
+        provider_turns.push_back({
+            {"requestJson", turn.request_json},
+            {"responseJson", turn.response_json},
+        });
+    }
+    return {
+        {"id", log.id},
+        {"input", log.input},
+        {"output", log.output},
+        {"responseId", log.response_id ? Json(*log.response_id) : Json(nullptr)},
+        {"status", log.status == ::mogo::mogo_agent::AgentTurnLogStatus::completed
+                       ? "complete"
+                       : "error"},
+        {"errorCode", log.error_code ? Json(*log.error_code) : Json(nullptr)},
+        {"createdAt", log.created_at},
+        {"date", log.log_date},
+        {"providerTurns", std::move(provider_turns)},
+    };
+}
+
+template <typename Json>
+Json turnLogsJson(const std::vector<::mogo::mogo_agent::AgentTurnLog>& logs) {
+    auto result = Json::array();
+    for (const auto& log : logs) result.push_back(turnLogJson<Json>(log));
+    return result;
+}
+
 }  // namespace mogo::contracts::mogo_agent

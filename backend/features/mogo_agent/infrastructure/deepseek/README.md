@@ -1,6 +1,6 @@
 # DeepSeek Provider
 
-该适配器负责连接 DeepSeek 官方 Responses API。当前同时支持完整响应和 SSE 流式响应，并在两种模式下复用短期会话回放；后续 Agent Loop 和工具调用继续建立在同一 Provider 契约上。
+该适配器负责连接 DeepSeek 官方 Responses API。当前同时支持完整响应和 SSE 流式响应，并在两种模式下复用短期记忆回放；后续 Agent Loop 和工具调用继续建立在同一 Provider 契约上。
 
 ## 固定边界
 
@@ -17,7 +17,7 @@ Provider 只处理请求/响应转换、SSE 事件归一化和供应商错误映
 
 流式模式只把 `response.output_text.delta` 作为用户可见文本增量；`response.completed` 提供最终完整响应。`response.incomplete`、`response.failed`、非法事件 JSON 和中途断线均按失败处理，不得将部分内容写入短期记忆。
 
-Application service 会把保留的历史 Turn 和当前用户输入整理为有序消息；Provider 只负责转换为 Responses API 的 `input` 数组，不在适配器内维护会话状态。
+Application service 会把保留的历史 Turn 和当前用户输入整理为有序消息；Provider 只负责转换为 Responses API 的 `input` 数组，不在适配器内维护连续对话状态。
 
 非流式请求允许 DeepSeek 通过空行保活并等待模型调度，因此 provider 的读取超时必须覆盖官方 10 分钟等待窗口。对于 `408`、`429`、`500`、`502`、`503` 和 `504`，provider 进行有限次数的短暂退避重试；鉴权、余额和请求格式错误不重试，并映射为稳定的业务错误码。
 
