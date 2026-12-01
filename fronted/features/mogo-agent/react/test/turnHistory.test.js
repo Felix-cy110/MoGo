@@ -1,6 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { mergeTurnPage, normalizeTurnPage } from '../src/turnHistory.js';
+import {
+  mergeTurnPage,
+  normalizeTurnPage,
+  selectVisibleAgentLogTurns,
+} from '../src/turnHistory.js';
 
 const page = (ids, nextCursor = null) => ({
   items: ids.map(id => ({
@@ -55,4 +59,27 @@ test('refreshes to the latest persisted page while retaining an active pending t
     'persisted-10',
     'pending',
   ]);
+});
+
+test('hides error logs without changing the original turn numbers', () => {
+  const turns = [
+    { id: 1, status: 'complete' },
+    { id: 2, status: 'error' },
+    { id: 3, status: 'complete' },
+  ];
+
+  assert.deepEqual(
+    selectVisibleAgentLogTurns(turns, false).map(({ turn, requestNumber }) => [
+      turn.id,
+      requestNumber,
+    ]),
+    [[1, 1], [2, 2], [3, 3]],
+  );
+  assert.deepEqual(
+    selectVisibleAgentLogTurns(turns, true).map(({ turn, requestNumber }) => [
+      turn.id,
+      requestNumber,
+    ]),
+    [[1, 1], [3, 3]],
+  );
 });
