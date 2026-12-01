@@ -195,15 +195,23 @@ export function Action({
     </Pressable>
   );
 }
-export function LinkRow({ title, onPress }) {
+export function LinkRow({ title, value, onPress, disabled = false }) {
   const { colors } = usePreferences();
   return (
     <Pressable
       accessibilityRole="button"
+      accessibilityLabel={title}
+      accessibilityState={{ disabled }}
+      disabled={disabled}
       onPress={onPress}
-      style={[styles.link, { borderColor: colors.line }]}
+      style={[
+        styles.link,
+        { borderColor: colors.line },
+        disabled && styles.disabled,
+      ]}
     >
       <Label style={styles.flex}>{title}</Label>
+      {value && <Label muted style={styles.linkValue}>{value}</Label>}
       <Label muted>›</Label>
     </Pressable>
   );
@@ -270,5 +278,7 @@ const styles = StyleSheet.create({
     gap: 12,
     borderBottomWidth: StyleSheet.hairlineWidth,
   },
+  disabled: { opacity: 0.45 },
+  linkValue: { maxWidth: '42%', fontSize: 13 },
   loading: { padding: 24 },
 });

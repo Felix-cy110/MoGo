@@ -256,35 +256,70 @@ test('MoGo Agent shows the backend missing-key error', async () => {
   );
 });
 
-test('mobile settings autosaves the MoGo Agent API Key without a save button', async () => {
-  jest.useFakeTimers();
-  try {
-    const agentApi = {
-      getSettings: jest.fn(async () => ({ apiKeyConfigured: true })),
-      saveSettings: jest.fn(async () => ({ apiKeyConfigured: true })),
-    };
-    await render(<SettingsScreen agentApi={agentApi} />);
-    const input = tree.root.findByProps({
-      accessibilityLabel: i18n.t('mogoAgentApiKey'),
-    });
-    expect(input.props.value).toBe('');
-    expect(input.props.secureTextEntry).toBe(true);
-    expect(input.props.placeholder).toBe(API_KEY_MASK);
-    expect(tree.root.findAllByType(Action)).toHaveLength(0);
+test('mobile settings saves the MoGo Agent API Key from a dialog', async () => {
+  const agentApi = {
+    getSettings: jest.fn(async () => ({ apiKeyConfigured: true })),
+    saveSettings: jest.fn(async () => ({ apiKeyConfigured: true })),
+  };
+  await render(<SettingsScreen agentApi={agentApi} />);
+  const apiKeyRow = tree.root
+    .findAllByType(LinkRow)
+    .find(row => row.props.title === i18n.t('mogoAgentApiKey'));
+  expect(apiKeyRow.props.value).toBe(API_KEY_MASK);
 
-    await act(async () => input.props.onChangeText('next-key'));
-    expect(input.props.value).toBe('next-key');
-    expect(input.props.placeholder).toBe(i18n.t('mogoAgentApiKeyPlaceholder'));
-    expect(agentApi.saveSettings).not.toHaveBeenCalled();
-    await act(async () => {
-      jest.advanceTimersByTime(500);
-    });
-    expect(agentApi.saveSettings).toHaveBeenCalledWith('next-key');
-    expect(input.props.value).toBe('next-key');
-    expect(Alert.alert).not.toHaveBeenCalled();
-  } finally {
-    jest.useRealTimers();
-  }
+  await act(async () => apiKeyRow.props.onPress());
+  const input = tree.root.findByType(TextInput);
+  expect(input.props.accessibilityLabel).toBe(i18n.t('mogoAgentApiKey'));
+  expect(input.props.value).toBe('');
+  expect(input.props.secureTextEntry).toBe(true);
+  expect(input.props.placeholder).toBe(i18n.t('mogoAgentApiKeyPlaceholder'));
+
+  await act(async () => input.props.onChangeText('next-key'));
+  expect(agentApi.saveSettings).not.toHaveBeenCalled();
+  const saveAction = tree.root
+    .findAllByType(Action)
+    .find(action => action.props.title === i18n.t('mogoAgentApiKeySave'));
+  await act(async () => saveAction.props.onPress());
+
+  expect(agentApi.saveSettings).toHaveBeenCalledWith('next-key');
+  expect(Alert.alert).toHaveBeenLastCalledWith(
+    i18n.t('mogoAgentApiKeySaved'),
+    '',
+    expect.any(Array),
+    { cancelable: false },
+  );
+  expect(tree.root.findAllByType(TextInput)).toHaveLength(0);
+});
+
+test('mobile settings keeps the API Key dialog open when saving fails', async () => {
+  const agentApi = {
+    getSettings: jest.fn(async () => ({ apiKeyConfigured: false })),
+    saveSettings: jest.fn(async () => {
+      throw new Error('save failed');
+    }),
+  };
+  await render(<SettingsScreen agentApi={agentApi} />);
+  const apiKeyRow = tree.root
+    .findAllByType(LinkRow)
+    .find(row => row.props.title === i18n.t('mogoAgentApiKey'));
+  expect(apiKeyRow.props.value).toBe(i18n.t('mogoAgentApiKeyNotConfigured'));
+
+  await act(async () => apiKeyRow.props.onPress());
+  const input = tree.root.findByType(TextInput);
+  expect(input.props.accessibilityLabel).toBe(i18n.t('mogoAgentApiKey'));
+  await act(async () => input.props.onChangeText('retry-key'));
+  const saveAction = tree.root
+    .findAllByType(Action)
+    .find(action => action.props.title === i18n.t('mogoAgentApiKeySave'));
+  await act(async () => saveAction.props.onPress());
+
+  expect(Alert.alert).toHaveBeenLastCalledWith(
+    i18n.t('mogoAgentSettingsSaveFailed'),
+    '',
+    expect.any(Array),
+    { cancelable: false },
+  );
+  expect(tree.root.findByType(TextInput).props.value).toBe('retry-key');
 });
 
 test('finance uses shared rules, sorts Other last and edits by pressing an expense', async () => {

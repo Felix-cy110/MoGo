@@ -1,9 +1,11 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect } from 'react';
 import { Alert } from 'react-native';
 import { useTranslation } from 'react-i18next';
 import { API_KEY_MASK } from '@mogo/mogo-agent-core';
+import { useAgentApiKeySettings } from '@mogo/mogo-agent-react';
 import { usePreferences } from '../platform/PreferencesProvider';
-import { Field, LinkRow, Page, Section } from '../components/Primitives';
+import FormDialog from '../components/FormDialog';
+import { Action, Field, LinkRow, Page, Section } from '../components/Primitives';
 import ChoiceField from '../components/ChoiceField';
 
 const emptyAgentApi = {
@@ -16,43 +18,38 @@ export default function SettingsScreen({
   navigate = () => {},
 }) {
   const { t, i18n } = useTranslation();
-  const { theme, update, colors } = usePreferences();
-  const [apiKey, setApiKey] = useState('');
-  const [apiKeyConfigured, setApiKeyConfigured] = useState(false);
-  const [loading, setLoading] = useState(true);
-  const savedApiKeyRef = useRef(null);
+  const { theme, update } = usePreferences();
+  const {
+    configured,
+    loading,
+    loadFailed,
+    editorOpen,
+    draft,
+    saving,
+    openEditor,
+    closeEditor,
+    updateDraft,
+    save,
+    dismissLoadError,
+  } = useAgentApiKeySettings({ api: agentApi });
 
   useEffect(() => {
-    let active = true;
-    setLoading(true);
-    agentApi.getSettings()
-      .then(settings => {
-        if (active) setApiKeyConfigured(Boolean(settings.apiKeyConfigured));
-      })
-      .catch(() => {
-        if (active) Alert.alert(t('mogoAgentSettingsLoadFailed'), '', [{ text: t('confirm') }], { cancelable: false });
-      })
-      .finally(() => {
-        if (active) setLoading(false);
-      });
-    return () => { active = false; };
-  }, [agentApi, t]);
+    if (!loadFailed) return;
+    Alert.alert(
+      t('mogoAgentSettingsLoadFailed'),
+      '',
+      [{ text: t('confirm'), onPress: dismissLoadError }],
+      { cancelable: false },
+    );
+  }, [dismissLoadError, loadFailed, t]);
 
-  useEffect(() => {
-    const value = apiKey.trim();
-    if (loading || !value || value === savedApiKeyRef.current) return undefined;
-    const timer = setTimeout(() => {
-      agentApi.saveSettings(apiKey)
-        .then(settings => {
-          savedApiKeyRef.current = value;
-          setApiKeyConfigured(Boolean(settings.apiKeyConfigured));
-        })
-        .catch(() => {
-          Alert.alert(t('mogoAgentSettingsSaveFailed'), '', [{ text: t('confirm') }], { cancelable: false });
-        });
-    }, 500);
-    return () => clearTimeout(timer);
-  }, [apiKey, loading, agentApi, t]);
+  const saveApiKey = async () => {
+    if (await save()) {
+      Alert.alert(t('mogoAgentApiKeySaved'), '', [{ text: t('confirm') }], { cancelable: false });
+      return;
+    }
+    Alert.alert(t('mogoAgentSettingsSaveFailed'), '', [{ text: t('confirm') }], { cancelable: false });
+  };
 
   return (
     <Page>
@@ -75,16 +72,11 @@ export default function SettingsScreen({
             { value: 'dark', label: t('darkTheme') },
           ]}
         />
-        <Field
-          label={t('mogoAgentApiKey')}
-          value={apiKey}
-          onChangeText={setApiKey}
-          placeholder={apiKeyConfigured && !apiKey ? API_KEY_MASK : t('mogoAgentApiKeyPlaceholder')}
-          placeholderTextColor={apiKeyConfigured && !apiKey ? colors.text : colors.muted}
-          secureTextEntry
-          autoCapitalize="none"
-          autoCorrect={false}
-          editable={!loading}
+        <LinkRow
+          title={t('mogoAgentApiKey')}
+          value={configured ? API_KEY_MASK : t('mogoAgentApiKeyNotConfigured')}
+          disabled={loading}
+          onPress={openEditor}
         />
       </Section>
       <Section>
@@ -93,6 +85,35 @@ export default function SettingsScreen({
           onPress={() => navigate('dataManagement')}
         />
       </Section>
+      <FormDialog
+        visible={editorOpen}
+        title={t('mogoAgentApiKeyDialogTitle')}
+        onClose={closeEditor}
+      >
+        <Field
+          label={t('mogoAgentApiKey')}
+          value={draft}
+          onChangeText={updateDraft}
+          placeholder={t('mogoAgentApiKeyPlaceholder')}
+          secureTextEntry
+          autoCapitalize="none"
+          autoCorrect={false}
+          editable={!saving}
+          autoFocus
+        />
+        <Action
+          title={t('cancel')}
+          onPress={closeEditor}
+          disabled={saving}
+          variant="secondary"
+        />
+        <Action
+          title={t('mogoAgentApiKeySave')}
+          onPress={saveApiKey}
+          disabled={saving || !draft.trim()}
+          variant="primary"
+        />
+      </FormDialog>
     </Page>
   );
 }
