@@ -12,7 +12,7 @@ function ProviderTurnLog({ title, requestJson, responseJson, requestLabel, respo
       <h3>
         <button
           type="button"
-          className="flex w-full cursor-pointer items-center justify-between gap-3 px-5 py-4 text-left"
+          className="flex w-full cursor-pointer items-center justify-between gap-3 px-5 py-4 text-left transition-colors hover:bg-slate-100/80 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-slate-400 dark:hover:bg-slate-800/60 dark:focus-visible:ring-slate-500"
           aria-expanded={isExpanded}
           aria-controls={contentId}
           onClick={() => setIsExpanded((expanded) => !expanded)}
@@ -27,6 +27,7 @@ function ProviderTurnLog({ title, requestJson, responseJson, requestLabel, respo
       </h3>
       <div
         id={contentId}
+        aria-hidden={!isExpanded}
         className={`grid transition-[grid-template-rows,opacity] duration-200 ease-out motion-reduce:transition-none ${isExpanded ? 'grid-rows-[1fr] opacity-100' : 'grid-rows-[0fr] opacity-0'}`}
       >
         <div className="min-h-0 overflow-hidden">
