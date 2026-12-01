@@ -1,0 +1,16 @@
+{
+  "name": "@mogo/mogo-agent-react",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "exports": "./src/index.js",
+  "scripts": {
+    "test": "node --test"
+  },
+  "peerDependencies": {
+    "react": ">=18"
+  },
+  "dependencies": {
+    "@mogo/mogo-agent-core": "0.1.0"
+  }
+}

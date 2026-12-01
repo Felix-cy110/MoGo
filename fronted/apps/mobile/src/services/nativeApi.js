@@ -53,6 +53,7 @@ export const createNativeApis = bridge => {
     }),
     agent: Object.freeze({
       getSettings: () => call('agent.getSettings'),
+      getTurnMessages: (cursor = null) => call('agent.getTurnMessages', { cursor }),
       getTurnLogs: date => call('agent.getTurnLogs', { date }),
       saveSettings: apiKey => call('agent.saveSettings', { apiKey }),
       createResponse: payload => call('agent.createResponse', payload),

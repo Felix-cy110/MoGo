@@ -76,4 +76,30 @@ Json turnLogsJson(const std::vector<::mogo::mogo_agent::AgentTurnLog>& logs) {
     return result;
 }
 
+template <typename Json>
+Json turnMessageJson(const ::mogo::mogo_agent::AgentTurnLog& turn) {
+    return {
+        {"id", turn.id},
+        {"input", turn.input},
+        {"output", turn.output},
+        {"responseId", turn.response_id ? Json(*turn.response_id) : Json(nullptr)},
+        {"status", turn.status == ::mogo::mogo_agent::AgentTurnLogStatus::completed
+                       ? "complete"
+                       : "error"},
+        {"errorCode", turn.error_code ? Json(*turn.error_code) : Json(nullptr)},
+        {"createdAt", turn.created_at},
+        {"date", turn.log_date},
+    };
+}
+
+template <typename Json>
+Json turnMessagePageJson(const ::mogo::mogo_agent::AgentTurnPage& page) {
+    auto items = Json::array();
+    for (const auto& turn : page.turns) items.push_back(turnMessageJson<Json>(turn));
+    return {
+        {"items", std::move(items)},
+        {"nextCursor", page.next_cursor ? Json(std::to_string(*page.next_cursor)) : Json(nullptr)},
+    };
+}
+
 }  // namespace mogo::contracts::mogo_agent

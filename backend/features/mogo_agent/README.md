@@ -20,4 +20,4 @@
 
 所有实现细则见 [AGENTS.md](AGENTS.md)。
 
-MoGo Agent 不建立 session。连续上下文仍由进程内 FIFO 短期记忆维护；SQLite 只保存可按设备本地日期筛选的 Turn 日志，不参与上下文恢复。日志写入由后台队列串行执行，不阻塞 Provider 响应主链路。
+MoGo Agent 不建立 session。连续上下文仍由进程内 FIFO 短期记忆维护；SQLite 保存完整 Turn 历史，既支持左侧消息按 5 条进行游标分页，也支持右侧 Provider 日志按设备本地日期筛选，但不参与上下文恢复。日志写入由后台队列串行执行，不阻塞 Provider 响应主链路。

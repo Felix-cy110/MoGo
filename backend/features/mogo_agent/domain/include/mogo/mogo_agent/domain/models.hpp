@@ -72,6 +72,11 @@ struct AgentTurnLog : AgentTurnLogDraft {
     std::string log_date;
 };
 
+struct AgentTurnPage {
+    std::vector<AgentTurnLog> turns;
+    std::optional<std::int64_t> next_cursor;
+};
+
 using ResponseDeltaHandler = std::function<void(std::string_view)>;
 
 struct AgentRunResult {

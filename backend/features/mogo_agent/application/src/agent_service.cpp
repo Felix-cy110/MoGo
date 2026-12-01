@@ -3,9 +3,13 @@
 #include "mogo/core_shared/error.hpp"
 
 #include <algorithm>
+#include <charconv>
 #include <cctype>
 #include <chrono>
+#include <cstdint>
+#include <optional>
 #include <regex>
+#include <string_view>
 #include <utility>
 
 namespace mogo::mogo_agent {
@@ -32,6 +36,17 @@ void validateLogDate(const std::string& date) {
     if (!value.ok()) {
         throw core_shared::ApplicationError(400, "VALIDATION_ERROR", "Invalid log date");
     }
+}
+
+std::optional<std::int64_t> parseTurnCursor(const std::optional<std::string>& cursor) {
+    if (!cursor) return std::nullopt;
+    std::int64_t value{};
+    const std::string_view input(*cursor);
+    const auto [end, error] = std::from_chars(input.data(), input.data() + input.size(), value);
+    if (input.empty() || error != std::errc{} || end != input.data() + input.size() || value <= 0) {
+        throw core_shared::ApplicationError(400, "VALIDATION_ERROR", "Invalid turn cursor");
+    }
+    return value;
 }
 
 void appendFailureLog(TurnLogRepository& repository, const std::string& input,
@@ -82,6 +97,11 @@ AgentSettingsStatus AgentService::saveSettings(AgentSettings settings) {
 std::vector<AgentTurnLog> AgentService::getTurnLogs(const std::string& date) {
     validateLogDate(date);
     return turn_log_repository_.listByDate(date);
+}
+
+AgentTurnPage AgentService::getTurnMessages(const std::optional<std::string>& cursor) {
+    constexpr std::size_t page_size = 5;
+    return turn_log_repository_.listPage(parseTurnCursor(cursor), page_size);
 }
 
 AgentRunResult AgentService::createResponse(std::string input) {

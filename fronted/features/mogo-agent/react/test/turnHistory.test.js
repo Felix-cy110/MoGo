@@ -1,0 +1,58 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { mergeTurnPage, normalizeTurnPage } from '../src/turnHistory.js';
+
+const page = (ids, nextCursor = null) => ({
+  items: ids.map(id => ({
+    id,
+    input: `input-${id}`,
+    output: `output-${id}`,
+    status: 'complete',
+    date: '2026-12-01',
+  })),
+  nextCursor,
+});
+
+test('normalizes persisted turn pages for shared React consumers', () => {
+  assert.deepEqual(normalizeTurnPage(page([8, 9, 10, 11, 12], '8')), {
+    turns: [8, 9, 10, 11, 12].map(id => ({
+      id: `persisted-${id}`,
+      persistedId: id,
+      input: `input-${id}`,
+      output: `output-${id}`,
+      status: 'complete',
+      date: '2026-12-01',
+      logDate: '2026-12-01',
+      logSynced: true,
+    })),
+    nextCursor: '8',
+  });
+  assert.throws(() => normalizeTurnPage({ items: [], nextCursor: 8 }));
+});
+
+test('prepends older pages without duplicating persisted turns', () => {
+  const current = normalizeTurnPage(page([8, 9, 10, 11, 12], '8')).turns;
+  const older = normalizeTurnPage(page([4, 5, 6, 7, 8], '4')).turns;
+  assert.deepEqual(
+    mergeTurnPage({ current, loaded: older, reset: false }).map(turn => turn.persistedId),
+    [4, 5, 6, 7, 8, 9, 10, 11, 12],
+  );
+});
+
+test('refreshes to the latest persisted page while retaining an active pending turn', () => {
+  const current = [
+    ...normalizeTurnPage(page([1, 2, 3, 4, 5], '1')).turns,
+    { id: 'pending', input: 'current', output: '', status: 'pending' },
+    { id: 'settled', input: 'old', output: 'old', status: 'complete' },
+  ];
+  const latest = normalizeTurnPage(page([6, 7, 8, 9, 10], '6')).turns;
+  const merged = mergeTurnPage({ current, loaded: latest, reset: true });
+  assert.deepEqual(merged.map(turn => turn.id), [
+    'persisted-6',
+    'persisted-7',
+    'persisted-8',
+    'persisted-9',
+    'persisted-10',
+    'pending',
+  ]);
+});

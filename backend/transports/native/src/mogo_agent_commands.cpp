@@ -24,6 +24,18 @@ nlohmann::json mogoAgentCommand(mogo_agent::AgentService& service, const std::st
         return contracts::mogo_agent::turnLogsJson<nlohmann::json>(
             service.getTurnLogs(body.at("date").get<std::string>()));
     }
+    if (method == "getTurnMessages") {
+        std::optional<std::string> cursor;
+        if (body.contains("cursor") && !body.at("cursor").is_null()) {
+            if (!body.at("cursor").is_string()) {
+                throw core_shared::ApplicationError(
+                    400, "VALIDATION_ERROR", "Expected a string cursor");
+            }
+            cursor = body.at("cursor").get<std::string>();
+        }
+        return contracts::mogo_agent::turnMessagePageJson<nlohmann::json>(
+            service.getTurnMessages(cursor));
+    }
     throw core_shared::ApplicationError(400, "FEATURE_UNAVAILABLE", "Unknown MoGo Agent operation");
 }
 
