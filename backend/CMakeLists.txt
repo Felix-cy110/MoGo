@@ -22,7 +22,7 @@ include(cmake/Dependencies.cmake)
 add_library(mogo_core_shared INTERFACE)
 target_include_directories(mogo_core_shared INTERFACE core_shared/include)
 
-if(MOGO_FEATURE_PERSONAL_FINANCE OR MOGO_FEATURE_INVESTMENT_MANAGEMENT OR MOGO_FEATURE_DATA_BACKUP)
+if(MOGO_FEATURE_PERSONAL_FINANCE OR MOGO_FEATURE_INVESTMENT_MANAGEMENT OR MOGO_FEATURE_DATA_BACKUP OR MOGO_FEATURE_MOGO_AGENT)
   add_library(mogo_sqlite core_shared/src/sqlite_database.cpp core_shared/src/sqlite_statement.cpp)
   target_link_libraries(mogo_sqlite PUBLIC mogo_core_shared SQLite::SQLite3)
 endif()

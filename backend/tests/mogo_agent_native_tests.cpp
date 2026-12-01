@@ -4,9 +4,12 @@
 
 #include <algorithm>
 #include <chrono>
+#include <ctime>
 #include <filesystem>
+#include <iomanip>
 #include <iostream>
 #include <memory>
+#include <sstream>
 #include <stdexcept>
 
 namespace {
@@ -44,6 +47,19 @@ public:
 Json execute(mogo::native::NativeCore& core, const std::string& method,
              const Json& payload = Json::object()) {
     return Json::parse(core.execute(method, payload.dump()));
+}
+
+std::string currentLocalDate() {
+    const auto now = std::time(nullptr);
+    std::tm local{};
+#if defined(_WIN32)
+    localtime_s(&local, &now);
+#else
+    localtime_r(&now, &local);
+#endif
+    std::ostringstream output;
+    output << std::put_time(&local, "%Y-%m-%d");
+    return output.str();
 }
 
 }  // namespace
@@ -99,6 +115,12 @@ int main() {
                       {{"role", "user"}, {"content", "再问"}},
                   }),
                   "Native Agent did not replay the previous complete turn");
+            const auto logs = execute(
+                core, "agent.getTurnLogs", {{"date", currentLocalDate()}}).at("data");
+            check(logs.size() == 2 && logs.at(0).at("input") == "你好" &&
+                      logs.at(1).at("input") == "再问" &&
+                      logs.at(1).at("providerTurns").size() == 1,
+                  "Native Agent must query persisted turn logs by local date");
         }
 
         auto reopened_transport = std::make_unique<FakeHttpTransport>();
@@ -108,6 +130,9 @@ int main() {
               "NativeCore reopening must retain the API key");
         check(execute(reopened, "agent.createResponse", {{"input", "again"}}).at("ok") == true,
               "Reopened NativeCore must use the persisted API key");
+        check(execute(reopened, "agent.getTurnLogs", {{"date", currentLocalDate()}})
+                      .at("data").size() == 3,
+              "Agent turn logs must survive NativeCore reopening");
         check(Json::parse(reopened_transport_view->request.body).at("input") == Json::array({
                   {{"role", "user"}, {"content", "again"}},
               }),

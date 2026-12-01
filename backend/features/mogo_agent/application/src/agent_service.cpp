@@ -4,6 +4,9 @@
 
 #include <algorithm>
 #include <cctype>
+#include <chrono>
+#include <regex>
+#include <utility>
 
 namespace mogo::mogo_agent {
 namespace {
@@ -15,17 +18,50 @@ void trim(std::string& value) {
     value = start < end ? std::string(start, end) : std::string{};
 }
 
+void validateLogDate(const std::string& date) {
+    static const std::regex format(R"(^([0-9]{4})-([0-9]{2})-([0-9]{2})$)");
+    std::smatch match;
+    if (!std::regex_match(date, match, format)) {
+        throw core_shared::ApplicationError(400, "VALIDATION_ERROR", "Invalid log date");
+    }
+    const std::chrono::year_month_day value{
+        std::chrono::year{std::stoi(match[1])},
+        std::chrono::month{static_cast<unsigned>(std::stoi(match[2]))},
+        std::chrono::day{static_cast<unsigned>(std::stoi(match[3]))},
+    };
+    if (!value.ok()) {
+        throw core_shared::ApplicationError(400, "VALIDATION_ERROR", "Invalid log date");
+    }
+}
+
+void appendFailureLog(TurnLogRepository& repository, const std::string& input,
+                      std::string error_code) noexcept {
+    try {
+        repository.appendAsync({
+            .input = input,
+            .status = AgentTurnLogStatus::failed,
+            .error_code = std::move(error_code),
+        });
+    } catch (...) {
+        // A logging failure must never replace the request's original error.
+    }
+}
+
 }  // namespace
 
-AgentService::AgentService(ModelProvider& provider, SettingsRepository& settings_repository)
+AgentService::AgentService(ModelProvider& provider, SettingsRepository& settings_repository,
+                           TurnLogRepository& turn_log_repository)
     : provider_(provider),
       settings_repository_(settings_repository),
+      turn_log_repository_(turn_log_repository),
       conversation_memory_(default_token_estimator_) {}
 
 AgentService::AgentService(ModelProvider& provider, SettingsRepository& settings_repository,
+                           TurnLogRepository& turn_log_repository,
                            TokenEstimator& token_estimator, ConversationLimits limits)
     : provider_(provider),
       settings_repository_(settings_repository),
+      turn_log_repository_(turn_log_repository),
       conversation_memory_(token_estimator, limits) {}
 
 AgentSettingsStatus AgentService::getSettings() {
@@ -43,6 +79,11 @@ AgentSettingsStatus AgentService::saveSettings(AgentSettings settings) {
     return {.api_key_configured = !settings.api_key.empty()};
 }
 
+std::vector<AgentTurnLog> AgentService::getTurnLogs(const std::string& date) {
+    validateLogDate(date);
+    return turn_log_repository_.listByDate(date);
+}
+
 AgentRunResult AgentService::createResponse(std::string input) {
     return createResponseInternal(std::move(input), nullptr);
 }
@@ -58,21 +99,52 @@ AgentRunResult AgentService::createResponseInternal(std::string input,
     if (input.empty() || input.size() > 100'000) {
         throw core_shared::ApplicationError(400, "MOGO_AGENT_INPUT_INVALID", "Input is empty or too large");
     }
-    auto settings = settings_repository_.load();
-    trim(settings.api_key);
-    if (settings.api_key.empty()) {
-        throw core_shared::ApplicationError(400, "MOGO_AGENT_API_KEY_REQUIRED", "API key is required");
+    AgentSettings settings;
+    try {
+        settings = settings_repository_.load();
+        trim(settings.api_key);
+        if (settings.api_key.empty()) {
+            throw core_shared::ApplicationError(
+                400, "MOGO_AGENT_API_KEY_REQUIRED", "API key is required");
+        }
+    } catch (const core_shared::ApplicationError& error) {
+        appendFailureLog(turn_log_repository_, input, error.code());
+        throw;
+    } catch (...) {
+        appendFailureLog(turn_log_repository_, input, "INTERNAL_ERROR");
+        throw;
     }
 
     // A single lock preserves turn ordering when HTTP requests arrive concurrently.
     const std::scoped_lock lock(conversation_mutex_);
-    ResponseRequest provider_request{
-        .api_key = std::move(settings.api_key),
-        .input = conversation_memory_.prepare(input),
-    };
-    auto provider_result = on_delta
-        ? provider_.createResponseStream(provider_request, *on_delta)
-        : provider_.createResponse(provider_request);
+    ProviderCallResult provider_result;
+    try {
+        ResponseRequest provider_request{
+            .api_key = std::move(settings.api_key),
+            .input = conversation_memory_.prepare(input),
+        };
+        provider_result = on_delta
+            ? provider_.createResponseStream(provider_request, *on_delta)
+            : provider_.createResponse(provider_request);
+    } catch (const core_shared::ApplicationError& error) {
+        appendFailureLog(turn_log_repository_, input, error.code());
+        throw;
+    } catch (...) {
+        appendFailureLog(turn_log_repository_, input, "INTERNAL_ERROR");
+        throw;
+    }
+
+    try {
+        turn_log_repository_.appendAsync({
+            .input = input,
+            .output = provider_result.response.text,
+            .response_id = provider_result.response.id,
+            .status = AgentTurnLogStatus::completed,
+            .provider_turns = {provider_result.turn},
+        });
+    } catch (...) {
+        // Logging is best-effort and must not delay or fail a completed Agent turn.
+    }
     conversation_memory_.record(std::move(input), provider_result.response);
     std::vector<ProviderTurn> provider_turns;
     provider_turns.push_back(std::move(provider_result.turn));

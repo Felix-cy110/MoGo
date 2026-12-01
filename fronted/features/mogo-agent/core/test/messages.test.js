@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
   createMoGoAgentApi,
+  formatAgentLogDate,
   formatJsonForDisplay,
   mogoAgentErrorKey,
   mogoAgentMessages,
@@ -22,6 +23,10 @@ test('formats Provider JSON for logs without discarding invalid raw content', ()
     ].join('\n'),
   );
   assert.equal(formatJsonForDisplay('{invalid json'), '{invalid json');
+});
+
+test('formats Agent log dates in the device local calendar', () => {
+  assert.equal(formatAgentLogDate(new Date(2026, 0, 2, 23, 59)), '2026-01-02');
 });
 
 test('keeps MoGo Agent messages aligned across supported languages', () => {
@@ -49,6 +54,14 @@ test('sends Agent requests through the local backend contract', async () => {
         json: async () =>
           url.endsWith('/agent/settings')
             ? { apiKeyConfigured: true }
+            : url.includes('/agent/logs?')
+              ? [{
+                id: 1,
+                input: '你好',
+                output: '回答',
+                status: 'complete',
+                providerTurns: [],
+              }]
             : {
               id: 'response-1',
               text: '回答',
@@ -62,9 +75,17 @@ test('sends Agent requests through the local backend contract', async () => {
   });
   assert.deepEqual(await api.getSettings(), { apiKeyConfigured: true });
   assert.equal(calls[0][0], '/api/agent/settings');
+  assert.deepEqual(await api.getTurnLogs('2026-12-01'), [{
+    id: 1,
+    input: '你好',
+    output: '回答',
+    status: 'complete',
+    providerTurns: [],
+  }]);
+  assert.equal(calls[1][0], '/api/agent/logs?date=2026-12-01');
   assert.deepEqual(await api.saveSettings('secret'), { apiKeyConfigured: true });
-  assert.equal(calls[1][0], '/api/agent/settings');
-  assert.deepEqual(JSON.parse(calls[1][1].body), { apiKey: 'secret' });
+  assert.equal(calls[2][0], '/api/agent/settings');
+  assert.deepEqual(JSON.parse(calls[2][1].body), { apiKey: 'secret' });
   assert.deepEqual(await api.createResponse({ input: '你好' }), {
     id: 'response-1',
     text: '回答',
@@ -73,8 +94,8 @@ test('sends Agent requests through the local backend contract', async () => {
       responseJson: '{"id":"response-1","output_text":"回答"}',
     }],
   });
-  assert.equal(calls[2][0], '/api/agent/responses');
-  assert.deepEqual(JSON.parse(calls[2][1].body), { input: '你好' });
+  assert.equal(calls[3][0], '/api/agent/responses');
+  assert.deepEqual(JSON.parse(calls[3][1].body), { input: '你好' });
   assert.equal(mogoAgentErrorKey({ code: 'MOGO_AGENT_EMPTY_RESPONSE' }), 'mogoAgentEmptyResponse');
   assert.equal(
     mogoAgentErrorKey({ code: 'MOGO_AGENT_CONTEXT_TOO_LARGE' }),

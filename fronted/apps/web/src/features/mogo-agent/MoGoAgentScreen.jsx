@@ -1,8 +1,9 @@
-import React, { useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { ArrowLeft, ArrowUp, LoaderCircle } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import {
   createMoGoAgentApi,
+  formatAgentLogDate,
   mogoAgentErrorKey,
 } from '@mogo/mogo-agent-core';
 import { AppControls } from '../../components/AppControls';
@@ -16,8 +17,13 @@ export function MoGoAgentScreen({ onBack, onOpenProfile, onOpenSettings, client 
   const { t, i18n } = useTranslation();
   const [draft, setDraft] = useState('');
   const [turns, setTurns] = useState([]);
+  const [logDate, setLogDate] = useState(() => formatAgentLogDate());
+  const [persistedLogTurns, setPersistedLogTurns] = useState([]);
+  const [logsLoading, setLogsLoading] = useState(true);
+  const [logsLoadFailed, setLogsLoadFailed] = useState(false);
   const [busy, setBusy] = useState(false);
   const [noticeKey, setNoticeKey] = useState(null);
+  const selectedLogDateRef = useRef(logDate);
   const language = i18n.resolvedLanguage || i18n.language;
   const canSend = draft.trim().length > 0 && !busy;
 
@@ -25,11 +31,52 @@ export function MoGoAgentScreen({ onBack, onOpenProfile, onOpenSettings, client 
     document.title = `${t('mogoAgentTitle')} · ${t('toolboxName')}`;
   }, [language, t]);
 
+  useEffect(() => {
+    selectedLogDateRef.current = logDate;
+  }, [logDate]);
+
+  const loadTurnLogs = useCallback(async (date, { syncTurnId = null, background = false } = {}) => {
+    if (!background && selectedLogDateRef.current === date) {
+      setLogsLoading(true);
+      setLogsLoadFailed(false);
+    }
+    try {
+      const logs = await client.getTurnLogs(date);
+      if (!Array.isArray(logs)) throw new Error('Invalid Agent turn log response');
+      if (selectedLogDateRef.current === date) {
+        setPersistedLogTurns(logs);
+        setLogsLoadFailed(false);
+      }
+      if (syncTurnId) {
+        setTurns(current => current.map(turn => (
+          turn.id === syncTurnId ? { ...turn, logSynced: true } : turn
+        )));
+      }
+    } catch {
+      if (!background && selectedLogDateRef.current === date) setLogsLoadFailed(true);
+    } finally {
+      if (!background && selectedLogDateRef.current === date) setLogsLoading(false);
+    }
+  }, [client]);
+
+  useEffect(() => {
+    loadTurnLogs(logDate);
+  }, [loadTurnLogs, logDate]);
+
+  const changeLogDate = date => {
+    selectedLogDateRef.current = date;
+    setPersistedLogTurns([]);
+    setLogsLoadFailed(false);
+    setLogsLoading(true);
+    setLogDate(date);
+  };
+
   const send = async event => {
     event.preventDefault();
     const content = draft.trim();
     if (!content || busy) return;
     const turnId = crypto.randomUUID();
+    const turnDate = formatAgentLogDate();
     setTurns(current => [
       ...current,
       {
@@ -38,6 +85,8 @@ export function MoGoAgentScreen({ onBack, onOpenProfile, onOpenSettings, client 
         providerTurns: null,
         output: '',
         status: 'pending',
+        logDate: turnDate,
+        logSynced: false,
       },
     ]);
     setDraft('');
@@ -54,17 +103,20 @@ export function MoGoAgentScreen({ onBack, onOpenProfile, onOpenSettings, client 
           ? {
             ...turn,
             providerTurns: response.providerTurns,
+            responseId: response.id,
             output: response.text,
             status: 'complete',
           }
           : turn
       )));
+      loadTurnLogs(turnDate, { syncTurnId: turnId, background: true });
     } catch (error) {
       const errorKey = mogoAgentErrorKey(error);
       setTurns(current => current.map(turn => (
         turn.id === turnId ? { ...turn, errorKey, status: 'error' } : turn
       )));
       setNoticeKey(errorKey);
+      loadTurnLogs(turnDate, { syncTurnId: turnId, background: true });
     } finally {
       setBusy(false);
     }
@@ -113,7 +165,17 @@ export function MoGoAgentScreen({ onBack, onOpenProfile, onOpenSettings, client 
             </form>
           </div>
         </section>
-        <AgentTurnLog turns={turns} />
+        <AgentTurnLog
+          turns={[
+            ...persistedLogTurns,
+            ...turns.filter(turn => turn.logDate === logDate && !turn.logSynced),
+          ]}
+          date={logDate}
+          onDateChange={changeLogDate}
+          loading={logsLoading}
+          loadFailed={logsLoadFailed}
+          onRetry={() => loadTurnLogs(logDate)}
+        />
       </div>
       <NoticeDialog
         title={noticeKey ? t(noticeKey) : null}

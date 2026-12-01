@@ -1,18 +1,24 @@
 #include "mogo/core_shared/error.hpp"
+#include "mogo/core_shared/sqlite_database.hpp"
 #include "mogo/mogo_agent/application/agent_service.hpp"
 #include "mogo/mogo_agent/deepseek/deepseek_responses_provider.hpp"
 #include "mogo/mogo_agent/json/json_settings_repository.hpp"
+#include "mogo/mogo_agent/sqlite/sqlite_turn_log_repository.hpp"
 
 #include <nlohmann/json.hpp>
 
 #include <chrono>
+#include <ctime>
 #include <deque>
 #include <filesystem>
 #include <fstream>
 #include <functional>
+#include <iomanip>
 #include <iostream>
+#include <sstream>
 #include <stdexcept>
 #include <string>
+#include <utility>
 #include <vector>
 
 namespace {
@@ -22,6 +28,19 @@ using namespace mogo::mogo_agent;
 
 void check(bool condition, const char* message) {
     if (!condition) throw std::runtime_error(message);
+}
+
+std::string currentLocalDate() {
+    const auto now = std::time(nullptr);
+    std::tm local{};
+#if defined(_WIN32)
+    localtime_s(&local, &now);
+#else
+    localtime_r(&now, &local);
+#endif
+    std::ostringstream output;
+    output << std::put_time(&local, "%Y-%m-%d");
+    return output.str();
 }
 
 struct TemporarySettings final {
@@ -112,6 +131,31 @@ public:
     }
 };
 
+class InMemoryTurnLogRepository final : public TurnLogRepository {
+public:
+    void appendAsync(AgentTurnLogDraft draft) override {
+        AgentTurnLog log;
+        static_cast<AgentTurnLogDraft&>(log) = std::move(draft);
+        log.id = next_id_++;
+        log.created_at = "2026-12-01T00:00:00.000Z";
+        log.log_date = "2026-12-01";
+        logs.push_back(log);
+    }
+
+    std::vector<AgentTurnLog> listByDate(const std::string& date) override {
+        std::vector<AgentTurnLog> result;
+        for (const auto& log : logs) {
+            if (log.log_date == date) result.push_back(log);
+        }
+        return result;
+    }
+
+    std::vector<AgentTurnLog> logs;
+
+private:
+    std::int64_t next_id_{1};
+};
+
 void expectError(const char* code, const std::function<void()>& action) {
     try {
         action();
@@ -135,7 +179,8 @@ void testSettingsPersistenceAndRequests() {
 
     FakeHttpTransport transport;
     DeepSeekResponsesProvider provider(transport);
-    AgentService service(provider, repository);
+    InMemoryTurnLogRepository logs;
+    AgentService service(provider, repository, logs);
     check(service.saveSettings({.api_key = " secret-key "}).api_key_configured,
           "Saved API key must be reported as configured");
     check(service.getSettings().api_key_configured,
@@ -143,7 +188,7 @@ void testSettingsPersistenceAndRequests() {
 
     JsonSettingsRepository reopened(file.path());
     check(reopened.load().api_key == "secret-key", "API key must survive repository reopening");
-    AgentService reopened_service(provider, reopened);
+    AgentService reopened_service(provider, reopened, logs);
     const auto result = reopened_service.createResponse(" 你好 ");
     check(result.response.id == "response-1" && result.response.text == "回答",
           "Responses output was not parsed");
@@ -188,6 +233,9 @@ void testSettingsPersistenceAndRequests() {
     check(repository.load().api_key.empty(), "Clearing the API key must persist");
     check(!service.getSettings().api_key_configured, "Cleared API key must update settings status");
     expectError("MOGO_AGENT_API_KEY_REQUIRED", [&] { service.createResponse("test"); });
+    check(logs.logs.back().status == AgentTurnLogStatus::failed &&
+              logs.logs.back().error_code == "MOGO_AGENT_API_KEY_REQUIRED",
+          "A rejected nonempty Agent turn must still be persisted as a failed log");
     expectError("MOGO_AGENT_API_KEY_INVALID",
                 [&] { service.saveSettings({.api_key = std::string(4'097, 'a')}); });
 }
@@ -198,7 +246,8 @@ void testProviderErrors() {
     repository.save({.api_key = "key"});
     FakeHttpTransport transport;
     DeepSeekResponsesProvider provider(transport);
-    AgentService service(provider, repository);
+    InMemoryTurnLogRepository logs;
+    AgentService service(provider, repository, logs);
 
     expectError("MOGO_AGENT_INPUT_INVALID", [&] { service.createResponse("  "); });
     transport.response = {.status = 401, .body = R"({"error":"unauthorized"})"};
@@ -258,7 +307,8 @@ void testStreamingProviderResponse() {
         "event: response.completed\ndata: {\"type\":\"response.completed\",\"response\":{\"id\":\"response-stream\",\"status\":\"completed\",\"output_text\":\"你好！\"}}\n\n",
     };
     DeepSeekResponsesProvider provider(transport);
-    AgentService service(provider, repository);
+    InMemoryTurnLogRepository logs;
+    AgentService service(provider, repository, logs);
     std::vector<std::string> deltas;
 
     const auto result = service.createResponseStream("测试", [&](std::string_view delta) {
@@ -297,7 +347,8 @@ void testStreamingFailureDoesNotCreateTurn() {
         "event: response.incomplete\ndata: {\"type\":\"response.incomplete\",\"response\":{\"id\":\"incomplete\"}}\n\n",
     };
     DeepSeekResponsesProvider provider(transport);
-    AgentService service(provider, repository);
+    InMemoryTurnLogRepository logs;
+    AgentService service(provider, repository, logs);
 
     expectError("MOGO_AGENT_REQUEST_FAILED", [&] {
         service.createResponseStream("失败问题", [](std::string_view) {});
@@ -349,7 +400,8 @@ void testConversationTurnLimit() {
     repository.save({.api_key = "key"});
     RecordingProvider provider;
     ExactTokenEstimator estimator;
-    AgentService service(provider, repository, estimator, {
+    InMemoryTurnLogRepository logs;
+    AgentService service(provider, repository, logs, estimator, {
         .max_completed_turns = 3,
         .max_context_tokens = 10'000,
     });
@@ -382,7 +434,8 @@ void testConversationTokenLimit() {
     repository.save({.api_key = "key"});
     RecordingProvider provider;
     ExactTokenEstimator estimator;
-    AgentService service(provider, repository, estimator, {
+    InMemoryTurnLogRepository logs;
+    AgentService service(provider, repository, logs, estimator, {
         .max_completed_turns = 50,
         .max_context_tokens = 15,
     });
@@ -404,7 +457,7 @@ void testConversationTokenLimit() {
           "Provider log request must match the token-truncated Provider request");
 
     RecordingProvider oversized_provider;
-    AgentService oversized_service(oversized_provider, repository, estimator, {
+    AgentService oversized_service(oversized_provider, repository, logs, estimator, {
         .max_completed_turns = 50,
         .max_context_tokens = 3,
     });
@@ -419,7 +472,8 @@ void testFailedRequestDoesNotCreateTurn() {
     JsonSettingsRepository repository(file.path());
     repository.save({.api_key = "key"});
     RecordingProvider provider;
-    AgentService service(provider, repository);
+    InMemoryTurnLogRepository logs;
+    AgentService service(provider, repository, logs);
 
     provider.fail_next = true;
     expectError("MOGO_AGENT_REQUEST_FAILED", [&] { service.createResponse("failed question"); });
@@ -428,6 +482,77 @@ void testFailedRequestDoesNotCreateTurn() {
     const auto& input = provider.requests.at(1).input;
     check(input.size() == 1 && input.front().content == "next question",
           "A failed request must not be committed as a completed turn");
+    check(logs.logs.size() == 2 && logs.logs.front().status == AgentTurnLogStatus::failed &&
+              logs.logs.front().error_code == "MOGO_AGENT_REQUEST_FAILED" &&
+              logs.logs.back().status == AgentTurnLogStatus::completed,
+          "Failed and completed Agent turns must be persisted independently from memory");
+}
+
+void testTurnLogSqlitePersistence() {
+    TemporarySettings file;
+    const auto database_path = (file.directory / "mogo.db").string();
+    std::string log_date;
+    {
+        SqliteTurnLogRepository repository(database_path);
+        repository.appendAsync({
+            .input = "你好",
+            .output = "回答",
+            .response_id = "response-1",
+            .status = AgentTurnLogStatus::completed,
+            .provider_turns = {
+                {.request_json = R"({"step":1})", .response_json = R"({"result":1})"},
+                {.request_json = R"({"step":2})", .response_json = R"({"result":2})"},
+            },
+        });
+        log_date = currentLocalDate();
+        repository.appendAsync({
+            .input = "失败输入",
+            .status = AgentTurnLogStatus::failed,
+            .error_code = "MOGO_AGENT_REQUEST_FAILED",
+        });
+    }
+
+    SqliteTurnLogRepository reopened(database_path);
+    const auto logs = reopened.listByDate(log_date);
+    check(logs.size() == 2, "Agent turn logs must survive SQLite repository reopening");
+    check(logs.front().input == "你好" && logs.front().output == "回答" &&
+              logs.front().response_id == "response-1" &&
+              logs.front().provider_turns.size() == 2 &&
+              logs.front().provider_turns[0].request_json == R"({"step":1})" &&
+              logs.front().provider_turns[1].request_json == R"({"step":2})",
+          "Provider turns must retain their order under the parent Agent turn");
+    check(logs.back().status == AgentTurnLogStatus::failed &&
+              logs.back().error_code == "MOGO_AGENT_REQUEST_FAILED",
+          "Failed Agent turn metadata must be persisted");
+    check(reopened.listByDate("1970-01-01").empty(),
+          "Date filtering must not return turns from another local date");
+
+    JsonSettingsRepository settings(file.path());
+    RecordingProvider provider;
+    AgentService service(provider, settings, reopened);
+    expectError("VALIDATION_ERROR", [&] { service.getTurnLogs("2026-02-30"); });
+}
+
+void testTurnLogWritesDoNotBlockAgentPath() {
+    TemporarySettings file;
+    const auto database_path = (file.directory / "mogo.db").string();
+    SqliteTurnLogRepository repository(database_path);
+    mogo::core_shared::SqliteDatabase blocker(database_path);
+    blocker.execute("BEGIN EXCLUSIVE");
+
+    const auto start = std::chrono::steady_clock::now();
+    repository.appendAsync({
+        .input = "异步日志",
+        .output = "完成",
+        .status = AgentTurnLogStatus::completed,
+    });
+    const auto elapsed = std::chrono::steady_clock::now() - start;
+    check(elapsed < std::chrono::milliseconds(250),
+          "Enqueuing an Agent turn log must not wait for the SQLite writer");
+
+    blocker.execute("COMMIT");
+    check(repository.listByDate(currentLocalDate()).size() == 1,
+          "The background writer must persist a queued turn after the database unlocks");
 }
 
 }  // namespace
@@ -444,6 +569,8 @@ int main() {
         {"conversation turn limit", testConversationTurnLimit},
         {"conversation token limit", testConversationTokenLimit},
         {"failed request is not remembered", testFailedRequestDoesNotCreateTurn},
+        {"turn log SQLite persistence", testTurnLogSqlitePersistence},
+        {"turn log writes do not block Agent path", testTurnLogWritesDoNotBlockAgentPath},
     };
     int failures = 0;
     for (const auto& [name, test] : tests) {

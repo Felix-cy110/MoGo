@@ -25,6 +25,6 @@ endif()
 
 if(MOGO_FEATURE_MOGO_AGENT)
   target_sources(mogo_native_core PRIVATE src/mogo_agent_commands.cpp)
-  target_link_libraries(mogo_native_core PUBLIC mogo_agent_deepseek PRIVATE mogo_agent_json)
+  target_link_libraries(mogo_native_core PUBLIC mogo_agent_deepseek PRIVATE mogo_agent_json mogo_agent_sqlite)
   target_compile_definitions(mogo_native_core PUBLIC MOGO_FEATURE_MOGO_AGENT=1)
 endif()

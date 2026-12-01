@@ -1,5 +1,6 @@
 #pragma once
 
+#include <cstdint>
 #include <functional>
 #include <optional>
 #include <string>
@@ -49,6 +50,26 @@ struct ProviderTurn {
 struct ProviderCallResult {
     AgentResponse response;
     ProviderTurn turn;
+};
+
+enum class AgentTurnLogStatus {
+    completed,
+    failed,
+};
+
+struct AgentTurnLogDraft {
+    std::string input;
+    std::string output;
+    std::optional<std::string> response_id;
+    AgentTurnLogStatus status{AgentTurnLogStatus::completed};
+    std::optional<std::string> error_code;
+    std::vector<ProviderTurn> provider_turns;
+};
+
+struct AgentTurnLog : AgentTurnLogDraft {
+    std::int64_t id{};
+    std::string created_at;
+    std::string log_date;
 };
 
 using ResponseDeltaHandler = std::function<void(std::string_view)>;

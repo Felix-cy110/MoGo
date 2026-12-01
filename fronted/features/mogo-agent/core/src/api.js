@@ -66,6 +66,7 @@ export const createMoGoAgentApi = (options = {}) => {
   };
   return Object.freeze({
     getSettings: () => request('/agent/settings'),
+    getTurnLogs: date => request(`/agent/logs?date=${encodeURIComponent(date)}`),
     saveSettings: apiKey =>
       request('/agent/settings', {
         method: 'PUT',
