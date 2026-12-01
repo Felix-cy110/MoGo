@@ -25,3 +25,8 @@ export const mergeTurnPage = ({ current, loaded, reset }) => {
     ...current,
   ];
 };
+
+export const selectVisibleAgentLogTurns = (turns, hideErrorTurns) =>
+  turns
+    .map((turn, index) => ({ turn, requestNumber: index + 1 }))
+    .filter(({ turn }) => !hideErrorTurns || turn.status !== 'error');
