@@ -212,6 +212,7 @@ button, input, select, textarea { font: inherit; }
 }
 .settings-link-row:first-child { border-top: 0; }
 .settings-link-row:hover { background: #f1f5f9; }
+.settings-link-row:disabled { cursor: wait; opacity: 0.55; }
 .settings-link-row:focus-visible { outline: 2px solid #64748b; outline-offset: -2px; }
 .dark .form-sheet { border-color: #1e293b; background: #0f172a; }
 .dark .form-row + .form-row { border-color: #1e293b; }

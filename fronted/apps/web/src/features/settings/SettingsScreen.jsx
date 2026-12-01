@@ -1,9 +1,11 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { ArrowLeft, ChevronRight } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { API_KEY_MASK, createMoGoAgentApi } from '@mogo/mogo-agent-core';
-import { FormFieldRow } from '../../components/FormFieldRow';
+import { useAgentApiKeySettings } from '@mogo/mogo-agent-react';
 import { AppControls } from '../../components/AppControls';
+import { FormDialog } from '../../components/FormDialog';
+import { FormFieldRow } from '../../components/FormFieldRow';
 import { NoticeDialog } from '../../components/NoticeDialog';
 import { LanguageSwitcher } from '../personal-finance/components/LanguageSwitcher';
 import { ThemeSwitcher } from '../personal-finance/components/ThemeSwitcher';
@@ -12,11 +14,8 @@ const mogoAgentClient = createMoGoAgentApi({ baseUrl: '/api' });
 
 export function SettingsScreen({ onBack, isDark, onToggleTheme, onOpenDataManagement, onOpenProfile, agentClient = mogoAgentClient }) {
   const { t, i18n } = useTranslation();
-  const [apiKey, setApiKey] = useState('');
-  const [apiKeyConfigured, setApiKeyConfigured] = useState(false);
-  const [settingsBusy, setSettingsBusy] = useState(true);
   const [noticeKey, setNoticeKey] = useState(null);
-  const savedApiKeyRef = useRef(null);
+  const apiKeySettings = useAgentApiKeySettings({ api: agentClient });
   const language = i18n.resolvedLanguage || i18n.language;
 
   useEffect(() => {
@@ -25,36 +24,13 @@ export function SettingsScreen({ onBack, isDark, onToggleTheme, onOpenDataManage
   }, [language, t]);
 
   useEffect(() => {
-    let active = true;
-    setSettingsBusy(true);
-    agentClient.getSettings()
-      .then(settings => {
-        if (active) setApiKeyConfigured(Boolean(settings.apiKeyConfigured));
-      })
-      .catch(() => {
-        if (active) setNoticeKey('mogoAgentSettingsLoadFailed');
-      })
-      .finally(() => {
-        if (active) setSettingsBusy(false);
-      });
-    return () => { active = false; };
-  }, [agentClient]);
+    if (apiKeySettings.loadFailed) setNoticeKey('mogoAgentSettingsLoadFailed');
+  }, [apiKeySettings.loadFailed]);
 
-  useEffect(() => {
-    const value = apiKey.trim();
-    if (settingsBusy || !value || value === savedApiKeyRef.current) return undefined;
-    const timer = window.setTimeout(() => {
-      agentClient.saveSettings(apiKey)
-        .then(settings => {
-          savedApiKeyRef.current = value;
-          setApiKeyConfigured(Boolean(settings.apiKeyConfigured));
-        })
-        .catch(() => {
-          setNoticeKey('mogoAgentSettingsSaveFailed');
-        });
-    }, 500);
-    return () => window.clearTimeout(timer);
-  }, [apiKey, settingsBusy, agentClient]);
+  const saveApiKey = async event => {
+    event.preventDefault();
+    if (await apiKeySettings.save()) setNoticeKey('mogoAgentApiKeySaved');
+  };
 
   return (
     <main className="min-h-screen bg-white text-slate-900 transition-colors dark:bg-slate-950 dark:text-slate-100">
@@ -83,31 +59,70 @@ export function SettingsScreen({ onBack, isDark, onToggleTheme, onOpenDataManage
               <ThemeSwitcher t={t} isDark={isDark} onToggle={onToggleTheme} />
             </div>
           </FormFieldRow>
-          <FormFieldRow label={t('mogoAgentApiKey')} htmlFor="mogo-agent-api-key" alignStart>
-            <div>
-              <input
-                id="mogo-agent-api-key"
-                type="password"
-                autoComplete="off"
-                spellCheck="false"
-                className={`form-row-field api-key-mask${apiKeyConfigured && !apiKey ? ' is-configured' : ''}`}
-                placeholder={apiKeyConfigured && !apiKey ? API_KEY_MASK : t('mogoAgentApiKeyPlaceholder')}
-                value={apiKey}
-                onChange={event => setApiKey(event.target.value)}
-                disabled={settingsBusy}
-              />
-            </div>
-          </FormFieldRow>
+          <button
+            className="settings-link-row"
+            type="button"
+            onClick={apiKeySettings.openEditor}
+            disabled={apiKeySettings.loading}
+          >
+            <span>{t('mogoAgentApiKey')}</span>
+            <span className="flex min-w-0 items-center gap-2 text-slate-500 dark:text-slate-400">
+              <span className="truncate text-xs">
+                {apiKeySettings.configured ? API_KEY_MASK : t('mogoAgentApiKeyNotConfigured')}
+              </span>
+              <ChevronRight size={18} aria-hidden="true" />
+            </span>
+          </button>
           <button className="settings-link-row" type="button" onClick={onOpenDataManagement}>
             <span>{t('dataManagement')}</span>
             <ChevronRight size={18} aria-hidden="true" />
           </button>
         </div>
       </div>
+      <FormDialog
+        open={apiKeySettings.editorOpen}
+        title={t('mogoAgentApiKeyDialogTitle')}
+        onClose={apiKeySettings.closeEditor}
+        busy={apiKeySettings.saving}
+      >
+        <form onSubmit={saveApiKey}>
+          <label className="form-label mb-2" htmlFor="mogo-agent-api-key">
+            {t('mogoAgentApiKey')}
+          </label>
+          <input
+            id="mogo-agent-api-key"
+            className="field"
+            type="password"
+            autoComplete="new-password"
+            spellCheck="false"
+            autoFocus
+            placeholder={t('mogoAgentApiKeyPlaceholder')}
+            value={apiKeySettings.draft}
+            onChange={event => apiKeySettings.updateDraft(event.target.value)}
+            disabled={apiKeySettings.saving}
+          />
+          {apiKeySettings.saveFailed && (
+            <p className="mt-3 text-sm text-red-700 dark:text-red-300" role="alert">
+              {t('mogoAgentSettingsSaveFailed')}
+            </p>
+          )}
+          <div className="mt-5 flex justify-end gap-2">
+            <button className="button-secondary" type="button" disabled={apiKeySettings.saving} onClick={apiKeySettings.closeEditor}>
+              {t('cancel')}
+            </button>
+            <button className="button-primary" type="submit" disabled={apiKeySettings.saving || !apiKeySettings.draft.trim()}>
+              {t('mogoAgentApiKeySave')}
+            </button>
+          </div>
+        </form>
+      </FormDialog>
       <NoticeDialog
         title={noticeKey ? t(noticeKey) : null}
         confirmLabel={t('confirm')}
-        onDismiss={() => setNoticeKey(null)}
+        onDismiss={() => {
+          if (noticeKey === 'mogoAgentSettingsLoadFailed') apiKeySettings.dismissLoadError();
+          setNoticeKey(null);
+        }}
         titleId="mogo-agent-settings-notice-title"
       />
     </main>
