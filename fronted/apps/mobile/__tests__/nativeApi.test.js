@@ -44,6 +44,11 @@ test('native adapter keeps shared Hook method contracts without fetch', async ()
     'agent.getSettings',
     '{}',
   );
+  await apis.agent.getTurnMessages('15');
+  expect(bridge.execute).toHaveBeenLastCalledWith(
+    'agent.getTurnMessages',
+    '{"cursor":"15"}',
+  );
   await apis.agent.getTurnLogs('2026-12-01');
   expect(bridge.execute).toHaveBeenLastCalledWith(
     'agent.getTurnLogs',

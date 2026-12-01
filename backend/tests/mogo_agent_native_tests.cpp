@@ -121,6 +121,13 @@ int main() {
                       logs.at(1).at("input") == "再问" &&
                       logs.at(1).at("providerTurns").size() == 1,
                   "Native Agent must query persisted turn logs by local date");
+            const auto messages = execute(
+                core, "agent.getTurnMessages", {{"cursor", nullptr}}).at("data");
+            check(messages.at("items").size() == 2 &&
+                      messages.at("items").at(0).at("input") == "你好" &&
+                      messages.at("items").at(1).at("input") == "再问" &&
+                      messages.at("nextCursor").is_null(),
+                  "Native Agent must expose persisted turn messages in display order");
         }
 
         auto reopened_transport = std::make_unique<FakeHttpTransport>();
@@ -133,6 +140,9 @@ int main() {
         check(execute(reopened, "agent.getTurnLogs", {{"date", currentLocalDate()}})
                       .at("data").size() == 3,
               "Agent turn logs must survive NativeCore reopening");
+        check(execute(reopened, "agent.getTurnMessages", {{"cursor", nullptr}})
+                      .at("data").at("items").size() == 3,
+              "Agent turn messages must survive NativeCore reopening");
         check(Json::parse(reopened_transport_view->request.body).at("input") == Json::array({
                   {{"role", "user"}, {"content", "again"}},
               }),

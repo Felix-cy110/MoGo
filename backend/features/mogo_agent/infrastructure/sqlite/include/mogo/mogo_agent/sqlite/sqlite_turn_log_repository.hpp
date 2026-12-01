@@ -20,6 +20,8 @@ public:
 
     void appendAsync(AgentTurnLogDraft draft) override;
     std::vector<AgentTurnLog> listByDate(const std::string& date) override;
+    AgentTurnPage listPage(std::optional<std::int64_t> before_id,
+                           std::size_t page_size) override;
 
 private:
     struct QueuedLog {

@@ -6,6 +6,7 @@ import {
   formatAgentLogDate,
   mogoAgentErrorKey,
 } from '@mogo/mogo-agent-core';
+import { useAgentTurnHistory } from '@mogo/mogo-agent-react';
 import { AppControls } from '../../components/AppControls';
 import { NoticeDialog } from '../../components/NoticeDialog';
 import { AgentConversation } from './components/AgentConversation';
@@ -16,7 +17,18 @@ const mogoAgentClient = createMoGoAgentApi({ baseUrl: '/api' });
 export function MoGoAgentScreen({ onBack, onOpenProfile, onOpenSettings, client = mogoAgentClient }) {
   const { t, i18n } = useTranslation();
   const [draft, setDraft] = useState('');
-  const [turns, setTurns] = useState([]);
+  const {
+    turns,
+    loading: turnHistoryLoading,
+    loadingOlder: turnHistoryLoadingOlder,
+    loadFailed: turnHistoryLoadFailed,
+    hasOlder: hasOlderTurns,
+    appendTurn,
+    updateTurn,
+    loadOlder: loadOlderTurns,
+    refreshLatest: refreshLatestTurns,
+    retry: retryTurnHistory,
+  } = useAgentTurnHistory({ api: client });
   const [logDate, setLogDate] = useState(() => formatAgentLogDate());
   const [persistedLogTurns, setPersistedLogTurns] = useState([]);
   const [logsLoading, setLogsLoading] = useState(true);
@@ -25,7 +37,7 @@ export function MoGoAgentScreen({ onBack, onOpenProfile, onOpenSettings, client 
   const [noticeKey, setNoticeKey] = useState(null);
   const selectedLogDateRef = useRef(logDate);
   const language = i18n.resolvedLanguage || i18n.language;
-  const canSend = draft.trim().length > 0 && !busy;
+  const canSend = draft.trim().length > 0 && !busy && !turnHistoryLoading;
 
   useEffect(() => {
     document.title = `${t('mogoAgentTitle')} · ${t('toolboxName')}`;
@@ -48,16 +60,14 @@ export function MoGoAgentScreen({ onBack, onOpenProfile, onOpenSettings, client 
         setLogsLoadFailed(false);
       }
       if (syncTurnId) {
-        setTurns(current => current.map(turn => (
-          turn.id === syncTurnId ? { ...turn, logSynced: true } : turn
-        )));
+        updateTurn(syncTurnId, { logSynced: true });
       }
     } catch {
       if (!background && selectedLogDateRef.current === date) setLogsLoadFailed(true);
     } finally {
       if (!background && selectedLogDateRef.current === date) setLogsLoading(false);
     }
-  }, [client]);
+  }, [client, updateTurn]);
 
   useEffect(() => {
     loadTurnLogs(logDate);
@@ -77,46 +87,38 @@ export function MoGoAgentScreen({ onBack, onOpenProfile, onOpenSettings, client 
     if (!content || busy) return;
     const turnId = crypto.randomUUID();
     const turnDate = formatAgentLogDate();
-    setTurns(current => [
-      ...current,
-      {
-        id: turnId,
-        input: content,
-        providerTurns: null,
-        output: '',
-        status: 'pending',
-        logDate: turnDate,
-        logSynced: false,
-      },
-    ]);
+    appendTurn({
+      id: turnId,
+      input: content,
+      providerTurns: null,
+      output: '',
+      status: 'pending',
+      logDate: turnDate,
+      logSynced: false,
+    });
     setDraft('');
     setBusy(true);
     try {
       const response = await client.createResponseStream({
         input: content,
-        onDelta: delta => setTurns(current => current.map(turn => (
-          turn.id === turnId ? { ...turn, output: `${turn.output || ''}${delta}` } : turn
-        ))),
+        onDelta: delta => updateTurn(turnId, turn => ({
+          output: `${turn.output || ''}${delta}`,
+        })),
       });
-      setTurns(current => current.map(turn => (
-        turn.id === turnId
-          ? {
-            ...turn,
-            providerTurns: response.providerTurns,
-            responseId: response.id,
-            output: response.text,
-            status: 'complete',
-          }
-          : turn
-      )));
+      updateTurn(turnId, {
+        providerTurns: response.providerTurns,
+        responseId: response.id,
+        output: response.text,
+        status: 'complete',
+      });
       loadTurnLogs(turnDate, { syncTurnId: turnId, background: true });
+      refreshLatestTurns();
     } catch (error) {
       const errorKey = mogoAgentErrorKey(error);
-      setTurns(current => current.map(turn => (
-        turn.id === turnId ? { ...turn, errorKey, status: 'error' } : turn
-      )));
+      updateTurn(turnId, { errorKey, status: 'error' });
       setNoticeKey(errorKey);
       loadTurnLogs(turnDate, { syncTurnId: turnId, background: true });
+      refreshLatestTurns();
     } finally {
       setBusy(false);
     }
@@ -139,7 +141,15 @@ export function MoGoAgentScreen({ onBack, onOpenProfile, onOpenSettings, client 
       <div className="grid min-h-0 flex-1 md:grid-cols-2">
         <section className="flex min-h-[calc(100vh-49px)] min-w-0 flex-col md:min-h-0">
           <div className="mx-auto flex min-h-0 w-full max-w-xl flex-1 flex-col px-5">
-            <AgentConversation turns={turns} />
+            <AgentConversation
+              turns={turns}
+              loading={turnHistoryLoading}
+              loadingOlder={turnHistoryLoadingOlder}
+              hasOlder={hasOlderTurns}
+              loadFailed={turnHistoryLoadFailed}
+              onLoadOlder={loadOlderTurns}
+              onRetry={retryTurnHistory}
+            />
 
             <form className="shrink-0 pb-5" onSubmit={send}>
               <div className="relative">

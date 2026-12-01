@@ -5,6 +5,7 @@
 
 #include <string>
 #include <string_view>
+#include <optional>
 
 namespace mogo::http {
 namespace {
@@ -27,6 +28,23 @@ Json body(const HttpRequestPtr& request) {
 }  // namespace
 
 void MoGoAgentHttpRoutes::registerRoutes(hv::HttpService& router) {
+    router.GET("/api/agent/turns", [this](const HttpContextPtr& context) {
+        context->response->SetHeader("Cache-Control", "no-store");
+        try {
+            const auto cursor_value = context->param("cursor");
+            const auto cursor = cursor_value.empty()
+                ? std::optional<std::string>{}
+                : std::optional<std::string>{cursor_value};
+            return context->sendJson(contracts::mogo_agent::turnMessagePageJson<Json>(
+                service_.getTurnMessages(cursor)));
+        } catch (const ApplicationError& error) {
+            context->response->status_code = static_cast<http_status>(error.httpStatus());
+            return context->sendJson(Json{{"code", error.code()}});
+        } catch (const std::exception&) {
+            context->response->status_code = HTTP_STATUS_INTERNAL_SERVER_ERROR;
+            return context->sendJson(Json{{"code", "INTERNAL_ERROR"}});
+        }
+    });
     router.GET("/api/agent/logs", [this](const HttpContextPtr& context) {
         context->response->SetHeader("Cache-Control", "no-store");
         try {

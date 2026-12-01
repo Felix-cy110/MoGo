@@ -150,6 +150,21 @@ public:
         return result;
     }
 
+    AgentTurnPage listPage(std::optional<std::int64_t> before_id,
+                           std::size_t page_size) override {
+        AgentTurnPage page;
+        for (auto item = logs.rbegin(); item != logs.rend(); ++item) {
+            if (before_id && item->id >= *before_id) continue;
+            if (page.turns.size() == page_size) {
+                page.next_cursor = page.turns.back().id;
+                break;
+            }
+            page.turns.push_back(*item);
+        }
+        std::reverse(page.turns.begin(), page.turns.end());
+        return page;
+    }
+
     std::vector<AgentTurnLog> logs;
 
 private:
@@ -555,6 +570,50 @@ void testTurnLogWritesDoNotBlockAgentPath() {
           "The background writer must persist a queued turn after the database unlocks");
 }
 
+void testTurnMessageCursorPagination() {
+    TemporarySettings file;
+    const auto database_path = (file.directory / "mogo.db").string();
+    SqliteTurnLogRepository repository(database_path);
+    JsonSettingsRepository settings(file.path());
+    RecordingProvider provider;
+    AgentService service(provider, settings, repository);
+
+    for (int number = 1; number <= 12; ++number) {
+        repository.appendAsync({
+            .input = "turn-" + std::to_string(number),
+            .output = "answer-" + std::to_string(number),
+            .status = AgentTurnLogStatus::completed,
+        });
+    }
+
+    const auto first = service.getTurnMessages(std::nullopt);
+    check(first.turns.size() == 5 && first.turns.front().input == "turn-8" &&
+              first.turns.back().input == "turn-12" && first.next_cursor,
+          "The first message page must contain the latest five turns in display order");
+
+    repository.appendAsync({
+        .input = "turn-13",
+        .output = "answer-13",
+        .status = AgentTurnLogStatus::completed,
+    });
+    const auto second = service.getTurnMessages(std::to_string(*first.next_cursor));
+    check(second.turns.size() == 5 && second.turns.front().input == "turn-3" &&
+              second.turns.back().input == "turn-7" && second.next_cursor,
+          "A cursor page must remain stable when newer turns are inserted");
+
+    const auto third = service.getTurnMessages(std::to_string(*second.next_cursor));
+    check(third.turns.size() == 2 && third.turns.front().input == "turn-1" &&
+              third.turns.back().input == "turn-2" && !third.next_cursor,
+          "The final message page must expose the remaining turns without another cursor");
+
+    const auto refreshed = service.getTurnMessages(std::nullopt);
+    check(refreshed.turns.front().input == "turn-9" &&
+              refreshed.turns.back().input == "turn-13",
+          "Refreshing the first page must include newly persisted turns");
+    expectError("VALIDATION_ERROR", [&] { service.getTurnMessages("invalid"); });
+    expectError("VALIDATION_ERROR", [&] { service.getTurnMessages("0"); });
+}
+
 }  // namespace
 
 int main() {
@@ -571,6 +630,7 @@ int main() {
         {"failed request is not remembered", testFailedRequestDoesNotCreateTurn},
         {"turn log SQLite persistence", testTurnLogSqlitePersistence},
         {"turn log writes do not block Agent path", testTurnLogWritesDoNotBlockAgentPath},
+        {"turn message cursor pagination", testTurnMessageCursorPagination},
     };
     int failures = 0;
     for (const auto& [name, test] : tests) {

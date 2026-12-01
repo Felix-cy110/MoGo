@@ -7,6 +7,7 @@
 #include <chrono>
 #include <ctime>
 #include <iomanip>
+#include <limits>
 #include <sstream>
 #include <stdexcept>
 #include <utility>
@@ -215,6 +216,53 @@ ORDER BY logs.created_at ASC, logs.id ASC, provider.sequence_number ASC
         }
     }
     return logs;
+}
+
+AgentTurnPage SqliteTurnLogRepository::listPage(std::optional<std::int64_t> before_id,
+                                                std::size_t page_size) {
+    if (page_size == 0 || page_size >= static_cast<std::size_t>(std::numeric_limits<int>::max())) {
+        throw std::invalid_argument("Invalid MoGo Agent turn page size");
+    }
+    waitForPendingWrites();
+    std::lock_guard lock(database_mutex_);
+    const auto sql = before_id ? R"SQL(
+SELECT id, input, output, response_id, status, error_code, created_at, log_date
+FROM mogo_agent_turn_logs
+WHERE id < ?
+ORDER BY id DESC
+LIMIT ?
+)SQL" : R"SQL(
+SELECT id, input, output, response_id, status, error_code, created_at, log_date
+FROM mogo_agent_turn_logs
+ORDER BY id DESC
+LIMIT ?
+)SQL";
+    core_shared::Statement query(database_.handle(), sql);
+    if (before_id) {
+        query.bind(1, *before_id);
+        query.bind(2, static_cast<std::int64_t>(page_size + 1));
+    } else {
+        query.bind(1, static_cast<std::int64_t>(page_size + 1));
+    }
+
+    AgentTurnPage page;
+    while (query.row()) {
+        AgentTurnLog turn;
+        turn.id = query.integer(0);
+        turn.input = query.text(1);
+        turn.output = query.text(2);
+        turn.response_id = query.optionalText(3);
+        turn.status = readStatus(query.text(4));
+        turn.error_code = query.optionalText(5);
+        turn.created_at = query.text(6);
+        turn.log_date = query.text(7);
+        page.turns.push_back(std::move(turn));
+    }
+    const bool has_more = page.turns.size() > page_size;
+    if (has_more) page.turns.pop_back();
+    if (has_more) page.next_cursor = page.turns.back().id;
+    std::reverse(page.turns.begin(), page.turns.end());
+    return page;
 }
 
 }  // namespace mogo::mogo_agent

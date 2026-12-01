@@ -6,6 +6,8 @@
 #include "mogo/mogo_agent/application/turn_log_repository.hpp"
 
 #include <mutex>
+#include <optional>
+#include <string>
 
 namespace mogo::mogo_agent {
 
@@ -19,6 +21,7 @@ public:
     [[nodiscard]] AgentSettingsStatus getSettings();
     AgentSettingsStatus saveSettings(AgentSettings settings);
     std::vector<AgentTurnLog> getTurnLogs(const std::string& date);
+    AgentTurnPage getTurnMessages(const std::optional<std::string>& cursor);
     AgentRunResult createResponse(std::string input);
     AgentRunResult createResponseStream(std::string input, const ResponseDeltaHandler& on_delta);
 

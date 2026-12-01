@@ -54,6 +54,16 @@ test('sends Agent requests through the local backend contract', async () => {
         json: async () =>
           url.endsWith('/agent/settings')
             ? { apiKeyConfigured: true }
+            : url.includes('/agent/turns')
+              ? {
+                items: [{
+                  id: 1,
+                  input: '你好',
+                  output: '回答',
+                  status: 'complete',
+                }],
+                nextCursor: '1',
+              }
             : url.includes('/agent/logs?')
               ? [{
                 id: 1,
@@ -75,6 +85,18 @@ test('sends Agent requests through the local backend contract', async () => {
   });
   assert.deepEqual(await api.getSettings(), { apiKeyConfigured: true });
   assert.equal(calls[0][0], '/api/agent/settings');
+  assert.deepEqual(await api.getTurnMessages(), {
+    items: [{
+      id: 1,
+      input: '你好',
+      output: '回答',
+      status: 'complete',
+    }],
+    nextCursor: '1',
+  });
+  assert.equal(calls[1][0], '/api/agent/turns');
+  await api.getTurnMessages('older cursor');
+  assert.equal(calls[2][0], '/api/agent/turns?cursor=older%20cursor');
   assert.deepEqual(await api.getTurnLogs('2026-12-01'), [{
     id: 1,
     input: '你好',
@@ -82,10 +104,10 @@ test('sends Agent requests through the local backend contract', async () => {
     status: 'complete',
     providerTurns: [],
   }]);
-  assert.equal(calls[1][0], '/api/agent/logs?date=2026-12-01');
+  assert.equal(calls[3][0], '/api/agent/logs?date=2026-12-01');
   assert.deepEqual(await api.saveSettings('secret'), { apiKeyConfigured: true });
-  assert.equal(calls[2][0], '/api/agent/settings');
-  assert.deepEqual(JSON.parse(calls[2][1].body), { apiKey: 'secret' });
+  assert.equal(calls[4][0], '/api/agent/settings');
+  assert.deepEqual(JSON.parse(calls[4][1].body), { apiKey: 'secret' });
   assert.deepEqual(await api.createResponse({ input: '你好' }), {
     id: 'response-1',
     text: '回答',
@@ -94,8 +116,8 @@ test('sends Agent requests through the local backend contract', async () => {
       responseJson: '{"id":"response-1","output_text":"回答"}',
     }],
   });
-  assert.equal(calls[3][0], '/api/agent/responses');
-  assert.deepEqual(JSON.parse(calls[3][1].body), { input: '你好' });
+  assert.equal(calls[5][0], '/api/agent/responses');
+  assert.deepEqual(JSON.parse(calls[5][1].body), { input: '你好' });
   assert.equal(mogoAgentErrorKey({ code: 'MOGO_AGENT_EMPTY_RESPONSE' }), 'mogoAgentEmptyResponse');
   assert.equal(
     mogoAgentErrorKey({ code: 'MOGO_AGENT_CONTEXT_TOO_LARGE' }),
