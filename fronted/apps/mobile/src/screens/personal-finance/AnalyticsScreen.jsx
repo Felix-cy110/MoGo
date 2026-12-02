@@ -40,6 +40,7 @@ export default function AnalyticsScreen({ api }) {
         {[
           [ANALYTICS_PERIOD.WEEK, 'weeklyAnalysis'],
           [ANALYTICS_PERIOD.MONTH, 'monthlyAnalysis'],
+          [ANALYTICS_PERIOD.ALL, 'allTimeAnalysis'],
         ].map(([value, key]) => (
           <Pressable
             key={value}
@@ -56,12 +57,39 @@ export default function AnalyticsScreen({ api }) {
           </Pressable>
         ))}
       </View>
-      <Label muted style={styles.range}>
-        {t('analysisRange', {
-          start: formatDisplayDate(model.range.startDate, i18n.language),
-          end: formatDisplayDate(model.range.endDate, i18n.language),
-        })}
-      </Label>
+      <View style={styles.periodNavigation}>
+        {model.period !== ANALYTICS_PERIOD.ALL && (
+          <PeriodButton
+            label={t(
+              model.period === ANALYTICS_PERIOD.MONTH
+                ? 'previousMonth'
+                : 'previousWeek',
+            )}
+            symbol="‹"
+            onPress={model.showPreviousPeriod}
+          />
+        )}
+        <Label muted style={styles.range}>
+          {model.period === ANALYTICS_PERIOD.ALL
+            ? t('allTimeRange')
+            : t('analysisRange', {
+                start: formatDisplayDate(model.range.startDate, i18n.language),
+                end: formatDisplayDate(model.range.endDate, i18n.language),
+              })}
+        </Label>
+        {model.period !== ANALYTICS_PERIOD.ALL && (
+          <PeriodButton
+            label={t(
+              model.period === ANALYTICS_PERIOD.MONTH
+                ? 'nextMonth'
+                : 'nextWeek',
+            )}
+            symbol="›"
+            onPress={model.showNextPeriod}
+            disabled={!model.canShowNextPeriod}
+          />
+        )}
+      </View>
       {model.loading ? (
         <Loading />
       ) : model.feedback ? (
@@ -106,16 +134,54 @@ export default function AnalyticsScreen({ api }) {
     </Page>
   );
 }
+
+function PeriodButton({ label, symbol, onPress, disabled = false }) {
+  const { colors } = usePreferences();
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={label}
+      accessibilityState={{ disabled }}
+      disabled={disabled}
+      onPress={onPress}
+      style={({ pressed }) => [
+        styles.periodButton,
+        { opacity: disabled ? 0.3 : pressed ? 0.55 : 1 },
+      ]}
+    >
+      <Label style={[styles.periodButtonLabel, { color: colors.text }]}>
+        {symbol}
+      </Label>
+    </Pressable>
+  );
+}
+
 const styles = StyleSheet.create({
   tabs: { flexDirection: 'row', borderBottomWidth: 1 },
   tab: {
-    paddingHorizontal: 16,
+    flex: 1,
+    alignItems: 'center',
+    paddingHorizontal: 8,
     minHeight: 44,
     justifyContent: 'center',
     borderBottomWidth: 2,
     borderBottomColor: 'transparent',
   },
-  range: { fontSize: 13, marginTop: 12, marginBottom: 24 },
+  periodNavigation: {
+    minHeight: 52,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginBottom: 12,
+  },
+  periodButton: {
+    width: 44,
+    height: 44,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  periodButtonLabel: { fontSize: 28, lineHeight: 32 },
+  range: { minWidth: 180, textAlign: 'center', fontSize: 13 },
   metrics: {
     flexDirection: 'row',
     flexWrap: 'wrap',
