@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import { ChevronLeft, ChevronRight } from 'lucide-react';
 import {
   ANALYTICS_PERIOD,
   buildTrendChart,
@@ -141,10 +142,18 @@ export function AnalyticsScreen({ onBack, onOpenProfile, onOpenSettings }) {
     document.querySelector('meta[name="description"]')?.setAttribute('content', t('expenseAnalysisDescription'));
   }, [language, t]);
 
-  const rangeText = t('analysisRange', {
-    start: formatDisplayDate(analytics.range.startDate, language),
-    end: formatDisplayDate(analytics.range.endDate, language)
-  });
+  const rangeText = analytics.period === ANALYTICS_PERIOD.ALL
+    ? t('allTimeRange')
+    : t('analysisRange', {
+        start: formatDisplayDate(analytics.range.startDate, language),
+        end: formatDisplayDate(analytics.range.endDate, language)
+      });
+  const previousPeriodLabel = t(
+    analytics.period === ANALYTICS_PERIOD.MONTH ? 'previousMonth' : 'previousWeek'
+  );
+  const nextPeriodLabel = t(
+    analytics.period === ANALYTICS_PERIOD.MONTH ? 'nextMonth' : 'nextWeek'
+  );
 
   return (
     <main className="min-h-screen bg-white text-slate-900 transition-colors dark:bg-slate-950 dark:text-slate-100">
@@ -179,8 +188,44 @@ export function AnalyticsScreen({ onBack, onOpenProfile, onOpenSettings }) {
             >
               {t('monthlyAnalysis')}
             </button>
+            <button
+              className={analytics.period === ANALYTICS_PERIOD.ALL
+                ? 'analytics-tab analytics-tab-active'
+                : 'analytics-tab'}
+              type="button"
+              role="tab"
+              aria-selected={analytics.period === ANALYTICS_PERIOD.ALL}
+              onClick={() => analytics.setPeriod(ANALYTICS_PERIOD.ALL)}
+            >
+              {t('allTimeAnalysis')}
+            </button>
           </div>
-          <p className="text-sm text-slate-500 dark:text-slate-400">{rangeText}</p>
+          <div className="analytics-period-navigation">
+            {analytics.period !== ANALYTICS_PERIOD.ALL && (
+              <button
+                className="analytics-period-button"
+                type="button"
+                onClick={analytics.showPreviousPeriod}
+                aria-label={previousPeriodLabel}
+                title={previousPeriodLabel}
+              >
+                <ChevronLeft size={18} aria-hidden="true" />
+              </button>
+            )}
+            <p className="analytics-range">{rangeText}</p>
+            {analytics.period !== ANALYTICS_PERIOD.ALL && (
+              <button
+                className="analytics-period-button"
+                type="button"
+                onClick={analytics.showNextPeriod}
+                disabled={!analytics.canShowNextPeriod}
+                aria-label={nextPeriodLabel}
+                title={nextPeriodLabel}
+              >
+                <ChevronRight size={18} aria-hidden="true" />
+              </button>
+            )}
+          </div>
         </div>
 
         {analytics.feedback?.type === 'error' && <div className="notice notice-error mt-5">{feedbackText}</div>}

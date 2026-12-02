@@ -3,8 +3,11 @@ import { sortCategoriesOtherLast } from './category.js';
 
 export const ANALYTICS_PERIOD = Object.freeze({
   WEEK: 'week',
-  MONTH: 'month'
+  MONTH: 'month',
+  ALL: 'all'
 });
+
+export const ANALYTICS_ALL_TIME_START_DATE = '1970-01-01';
 
 const startOfWeek = (date) => {
   const result = new Date(date.getFullYear(), date.getMonth(), date.getDate());
@@ -13,11 +16,25 @@ const startOfWeek = (date) => {
   return result;
 };
 
-export const buildAnalyticsRange = (period, referenceDate = new Date()) => {
-  const end = new Date(referenceDate.getFullYear(), referenceDate.getMonth(), referenceDate.getDate());
+export const buildAnalyticsRange = (period, referenceDate = new Date(), periodOffset = 0) => {
+  const today = new Date(referenceDate.getFullYear(), referenceDate.getMonth(), referenceDate.getDate());
+  if (period === ANALYTICS_PERIOD.ALL) {
+    return {
+      startDate: ANALYTICS_ALL_TIME_START_DATE,
+      endDate: formatLocalDate(today)
+    };
+  }
+
+  // The current period ends today; historical periods cover their complete week or month.
+  const safeOffset = Math.min(0, Math.trunc(periodOffset));
   const start = period === ANALYTICS_PERIOD.MONTH
-    ? new Date(end.getFullYear(), end.getMonth(), 1)
-    : startOfWeek(end);
+    ? new Date(today.getFullYear(), today.getMonth() + safeOffset, 1)
+    : startOfWeek(new Date(today.getFullYear(), today.getMonth(), today.getDate() + safeOffset * 7));
+  const end = safeOffset === 0
+    ? today
+    : period === ANALYTICS_PERIOD.MONTH
+      ? new Date(start.getFullYear(), start.getMonth() + 1, 0)
+      : new Date(start.getFullYear(), start.getMonth(), start.getDate() + 6);
   return {
     startDate: formatLocalDate(start),
     endDate: formatLocalDate(end)
@@ -51,10 +68,16 @@ const fillDaysInRange = (days, startDate, endDate) => {
 };
 
 export const buildAnalyticsView = (dashboard, period) => {
-  const days = fillDaysInRange(dashboard?.days || [], dashboard?.startDate, dashboard?.endDate);
+  const recordedDays = dashboard?.days || [];
+  // All-time analysis keeps actual data points only instead of materializing decades of empty days.
+  const days = period === ANALYTICS_PERIOD.ALL
+    ? recordedDays
+    : fillDaysInRange(recordedDays, dashboard?.startDate, dashboard?.endDate);
   const totalAmountCents = Number(dashboard?.totalAmountCents || 0);
   const activeDayCount = days.filter((day) => day.amountCents > 0).length;
-  const dayCount = daysInRange(dashboard?.startDate, dashboard?.endDate);
+  const dayCount = period === ANALYTICS_PERIOD.ALL && recordedDays.length
+    ? daysInRange(recordedDays[0].date, dashboard?.endDate)
+    : daysInRange(dashboard?.startDate, dashboard?.endDate);
   return {
     period,
     totalAmountCents,

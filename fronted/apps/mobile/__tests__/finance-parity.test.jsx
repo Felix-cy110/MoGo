@@ -173,7 +173,7 @@ test.each([
   },
 );
 
-test('analytics shows four metrics, period tabs, category share and amount-only chart tooltip', async () => {
+test('analytics navigates periods, shows all-time totals and keeps the amount-only chart tooltip', async () => {
   const api = {
     getAnalytics: jest.fn(async (startDate, endDate) => ({
       startDate,
@@ -205,6 +205,18 @@ test('analytics shows four metrics, period tabs, category share and amount-only 
   );
   await act(async () => button('monthlyAnalysis').props.onPress());
   expect(api.getAnalytics.mock.calls.at(-1)[0].endsWith('-01')).toBe(true);
+  const currentMonthRange = api.getAnalytics.mock.calls.at(-1);
+  await act(async () => button('previousMonth').props.onPress());
+  const previousMonthRange = api.getAnalytics.mock.calls.at(-1);
+  expect(previousMonthRange[1] < currentMonthRange[0]).toBe(true);
+  expect(button('nextMonth').props.disabled).toBe(false);
+  await act(async () => button('nextMonth').props.onPress());
+  expect(api.getAnalytics.mock.calls.at(-1)).toEqual(currentMonthRange);
+  expect(button('nextMonth').props.disabled).toBe(true);
+  await act(async () => button('allTimeAnalysis').props.onPress());
+  expect(api.getAnalytics.mock.calls.at(-1)[0]).toBe('1970-01-01');
+  expect(button('previousMonth')).toBeUndefined();
+  expect(JSON.stringify(tree.toJSON())).toContain(i18n.t('allTimeRange'));
   const slider = tree.root
     .findByType(TrendChart)
     .find(node => !!node.props.onResponderMove);
