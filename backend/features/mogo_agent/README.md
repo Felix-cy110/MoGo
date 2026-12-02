@@ -18,6 +18,7 @@
 | `resources/tools/regular` | 只有关联 Skill 激活后才能使用的普通工具 |
 | `resources/registries` | Skill 与普通 Tool 的多对多关系 |
 
-所有实现细则见 [AGENTS.md](AGENTS.md)。
+所有实现细则见 [AGENTS.md](AGENTS.md)，用户功能设计原话见
+[PRODUCT_DESIGN.md](PRODUCT_DESIGN.md)。
 
-MoGo Agent 不建立 session。连续上下文仍由进程内 FIFO 短期记忆维护；SQLite 保存完整 Turn 历史，既支持左侧消息按 5 条进行游标分页，也支持右侧 Provider 日志按设备本地日期筛选，但不参与上下文恢复。日志写入由后台队列串行执行，不阻塞 Provider 响应主链路。
+MoGo Agent 不提供多 Session 管理，所有成功 Turn 属于唯一的全局连续会话。运行时从 SQLite 恢复最近的成功 Turn，并在进程内按 FIFO 维护上下文；同一份完整 Turn 历史支持左侧消息按 5 条游标分页，Provider 子日志支持右侧按设备本地日期筛选。写入由后台队列串行执行，不阻塞 Provider 响应主链路。

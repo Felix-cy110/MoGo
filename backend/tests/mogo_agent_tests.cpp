@@ -7,6 +7,7 @@
 
 #include <nlohmann/json.hpp>
 
+#include <algorithm>
 #include <chrono>
 #include <ctime>
 #include <deque>
@@ -140,6 +141,19 @@ public:
         log.created_at = "2026-12-01T00:00:00.000Z";
         log.log_date = "2026-12-01";
         logs.push_back(log);
+    }
+
+    std::vector<ConversationTurn> listRecentCompletedTurns(std::size_t limit) override {
+        std::vector<ConversationTurn> result;
+        for (auto item = logs.rbegin(); item != logs.rend() && result.size() < limit; ++item) {
+            if (item->status != AgentTurnLogStatus::completed) continue;
+            result.push_back({
+                .user_message = {.role = AgentMessageRole::user, .content = item->input},
+                .assistant_message = {.role = AgentMessageRole::assistant, .content = item->output},
+            });
+        }
+        std::reverse(result.begin(), result.end());
+        return result;
     }
 
     std::vector<AgentTurnLog> listByDate(const std::string& date) override {
@@ -443,6 +457,47 @@ void testConversationTurnLimit() {
           "Provider log request must match the FIFO-truncated Provider request");
 }
 
+void testPersistedConversationRestoreUsesSuccessfulTurnsAndLimits() {
+    TemporarySettings file;
+    JsonSettingsRepository repository(file.path());
+    repository.save({.api_key = "key"});
+    RecordingProvider provider;
+    ExactTokenEstimator estimator;
+    InMemoryTurnLogRepository logs;
+    logs.appendAsync({
+        .input = "question-1",
+        .output = "answer-1",
+        .status = AgentTurnLogStatus::completed,
+    });
+    logs.appendAsync({
+        .input = "failed-question",
+        .status = AgentTurnLogStatus::failed,
+        .error_code = "MOGO_AGENT_REQUEST_FAILED",
+    });
+    logs.appendAsync({
+        .input = "question-2",
+        .output = "answer-2",
+        .status = AgentTurnLogStatus::completed,
+    });
+    logs.appendAsync({
+        .input = "question-3",
+        .output = "answer-3",
+        .status = AgentTurnLogStatus::completed,
+    });
+
+    AgentService service(provider, repository, logs, estimator, {
+        .max_completed_turns = 3,
+        .max_context_tokens = 10'000,
+    });
+    service.createResponse("question-4");
+
+    const auto& input = provider.requests.front().input;
+    check(input.size() == 5 && input.at(0).content == "question-2" &&
+              input.at(1).content == "answer-2" && input.at(2).content == "question-3" &&
+              input.at(3).content == "answer-3" && input.at(4).content == "question-4",
+          "Restored conversation must ignore failed turns and reserve room for the current turn");
+}
+
 void testConversationTokenLimit() {
     TemporarySettings file;
     JsonSettingsRepository repository(file.path());
@@ -546,6 +601,14 @@ void testTurnLogSqlitePersistence() {
     RecordingProvider provider;
     AgentService service(provider, settings, reopened);
     expectError("VALIDATION_ERROR", [&] { service.getTurnLogs("2026-02-30"); });
+
+    settings.save({.api_key = "key"});
+    service.createResponse("继续");
+    check(provider.requests.size() == 1 && provider.requests.front().input.size() == 3 &&
+              provider.requests.front().input.at(0).content == "你好" &&
+              provider.requests.front().input.at(1).content == "回答" &&
+              provider.requests.front().input.at(2).content == "继续",
+          "A reopened Agent service must restore the single conversation from completed SQLite turns");
 }
 
 void testTurnLogWritesDoNotBlockAgentPath() {
@@ -626,6 +689,8 @@ int main() {
         {"corrupt and future settings", testCorruptAndFutureSettings},
         {"failed settings write", testFailedWrite},
         {"conversation turn limit", testConversationTurnLimit},
+        {"persisted conversation restore",
+         testPersistedConversationRestoreUsesSuccessfulTurnsAndLimits},
         {"conversation token limit", testConversationTokenLimit},
         {"failed request is not remembered", testFailedRequestDoesNotCreateTurn},
         {"turn log SQLite persistence", testTurnLogSqlitePersistence},

@@ -62,6 +62,11 @@ void appendFailureLog(TurnLogRepository& repository, const std::string& input,
     }
 }
 
+void restoreConversation(ConversationMemory& memory, TurnLogRepository& repository,
+                         std::size_t max_completed_turns) {
+    memory.restore(repository.listRecentCompletedTurns(max_completed_turns));
+}
+
 }  // namespace
 
 AgentService::AgentService(ModelProvider& provider, SettingsRepository& settings_repository,
@@ -69,7 +74,10 @@ AgentService::AgentService(ModelProvider& provider, SettingsRepository& settings
     : provider_(provider),
       settings_repository_(settings_repository),
       turn_log_repository_(turn_log_repository),
-      conversation_memory_(default_token_estimator_) {}
+      conversation_memory_(default_token_estimator_) {
+    restoreConversation(conversation_memory_, turn_log_repository_,
+                        ConversationLimits{}.max_completed_turns);
+}
 
 AgentService::AgentService(ModelProvider& provider, SettingsRepository& settings_repository,
                            TurnLogRepository& turn_log_repository,
@@ -77,7 +85,9 @@ AgentService::AgentService(ModelProvider& provider, SettingsRepository& settings
     : provider_(provider),
       settings_repository_(settings_repository),
       turn_log_repository_(turn_log_repository),
-      conversation_memory_(token_estimator, limits) {}
+      conversation_memory_(token_estimator, limits) {
+    restoreConversation(conversation_memory_, turn_log_repository_, limits.max_completed_turns);
+}
 
 AgentSettingsStatus AgentService::getSettings() {
     auto settings = settings_repository_.load();

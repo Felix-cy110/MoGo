@@ -14,6 +14,16 @@ ConversationMemory::ConversationMemory(TokenEstimator& token_estimator, Conversa
     }
 }
 
+void ConversationMemory::restore(std::vector<ConversationTurn> turns) {
+    turns_.clear();
+    const auto first = turns.size() > limits_.max_completed_turns
+        ? turns.size() - limits_.max_completed_turns
+        : 0;
+    for (auto index = first; index < turns.size(); ++index) {
+        turns_.push_back(std::move(turns[index]));
+    }
+}
+
 std::vector<AgentMessage> ConversationMemory::prepare(std::string current_input) {
     while (turns_.size() >= limits_.max_completed_turns) turns_.pop_front();
 

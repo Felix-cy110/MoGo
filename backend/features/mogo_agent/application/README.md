@@ -3,7 +3,7 @@
 Runtime 按以下职责拆分实现：
 
 - `prompt assembler`：根据 manifest 和已加载 Skill 生成确定性 instructions；
-- `conversation state`：已实现进程内完整 Turn 队列，按 50 Turn 与 500,000 token 双阈值进行 FIFO 截断；
+- `conversation state`：启动时从 SQLite 恢复唯一全局会话的最近成功 Turn，在进程内按 50 Turn 与 500,000 token 双阈值进行 FIFO 截断；
 - `skill registry`：发现和校验 Skill；
 - `tool registry`：区分 native/regular Tool 并计算当前授权集合；
 - `agent loop`：处理模型输出、Tool 调用和后续 Responses 请求；
@@ -16,4 +16,4 @@ Runtime 按以下职责拆分实现：
 
 Web 使用 `createResponseStream` 接收文本增量，完成后才将完整 Turn 写入短期记忆。流式请求失败、截断或中途断开时不得记录为已完成 Turn。`createResponse` 继续作为 Native 和非流式兼容入口。
 
-实现时不要把这些职责合并到单个大型 service 或 Hook 中。短期记忆不持久化，应用进程退出后自动清空。
+实现时不要把这些职责合并到单个大型 service 或 Hook 中。短期队列不单独持久化；完整 Agent Turn 只写入 SQLite 一次，应用重启后由成功 Turn 重建队列。失败 Turn 和 Provider 原始日志不进入上下文。

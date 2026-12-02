@@ -18,6 +18,7 @@ class ConversationMemory final {
 public:
     explicit ConversationMemory(TokenEstimator& token_estimator, ConversationLimits limits = {});
 
+    void restore(std::vector<ConversationTurn> turns);
     std::vector<AgentMessage> prepare(std::string current_input);
     void record(std::string user_input, const AgentResponse& response);
     [[nodiscard]] std::size_t completedTurns() const noexcept { return turns_.size(); }

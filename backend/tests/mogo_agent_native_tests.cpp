@@ -144,9 +144,13 @@ int main() {
                       .at("data").at("items").size() == 3,
               "Agent turn messages must survive NativeCore reopening");
         check(Json::parse(reopened_transport_view->request.body).at("input") == Json::array({
+                  {{"role", "user"}, {"content", "你好"}},
+                  {{"role", "assistant"}, {"content", "后端回答"}},
+                  {{"role", "user"}, {"content", "再问"}},
+                  {{"role", "assistant"}, {"content", "后端回答"}},
                   {{"role", "user"}, {"content", "again"}},
               }),
-              "Short-term memory must not persist across NativeCore instances");
+              "NativeCore reopening must restore the single continuous Agent conversation");
         execute(reopened, "agent.saveSettings", {{"apiKey", ""}});
         const auto invalid = execute(reopened, "agent.createResponse", {{"input", "test"}});
         check(invalid.at("ok") == false && invalid.at("code") == "MOGO_AGENT_API_KEY_REQUIRED",
