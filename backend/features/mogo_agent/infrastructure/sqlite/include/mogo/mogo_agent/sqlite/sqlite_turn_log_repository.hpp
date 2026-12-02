@@ -19,6 +19,7 @@ public:
     ~SqliteTurnLogRepository() override;
 
     void appendAsync(AgentTurnLogDraft draft) override;
+    std::vector<ConversationTurn> listRecentCompletedTurns(std::size_t limit) override;
     std::vector<AgentTurnLog> listByDate(const std::string& date) override;
     AgentTurnPage listPage(std::optional<std::int64_t> before_id,
                            std::size_t page_size) override;

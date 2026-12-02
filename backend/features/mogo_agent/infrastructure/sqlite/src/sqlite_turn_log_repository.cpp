@@ -179,6 +179,33 @@ void SqliteTurnLogRepository::waitForPendingWrites() {
     }
 }
 
+std::vector<ConversationTurn> SqliteTurnLogRepository::listRecentCompletedTurns(
+    std::size_t limit) {
+    if (limit == 0 || limit >= static_cast<std::size_t>(std::numeric_limits<int>::max())) {
+        throw std::invalid_argument("Invalid MoGo Agent conversation history limit");
+    }
+    waitForPendingWrites();
+    std::lock_guard lock(database_mutex_);
+    core_shared::Statement query(database_.handle(), R"SQL(
+SELECT input, output
+FROM mogo_agent_turn_logs
+WHERE status = 'completed'
+ORDER BY id DESC
+LIMIT ?
+)SQL");
+    query.bind(1, static_cast<std::int64_t>(limit));
+
+    std::vector<ConversationTurn> turns;
+    while (query.row()) {
+        turns.push_back({
+            .user_message = {.role = AgentMessageRole::user, .content = query.text(0)},
+            .assistant_message = {.role = AgentMessageRole::assistant, .content = query.text(1)},
+        });
+    }
+    std::reverse(turns.begin(), turns.end());
+    return turns;
+}
+
 std::vector<AgentTurnLog> SqliteTurnLogRepository::listByDate(const std::string& date) {
     waitForPendingWrites();
     std::lock_guard lock(database_mutex_);
