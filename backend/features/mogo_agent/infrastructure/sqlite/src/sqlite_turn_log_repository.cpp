@@ -59,10 +59,51 @@ void bindOptional(core_shared::Statement& statement, int index,
     else statement.bindNull(index);
 }
 
+void migrateSchema(core_shared::SqliteDatabase& database) {
+    database.execute("BEGIN IMMEDIATE");
+    try {
+        database.execute(turnLogSchema);
+        bool has_ttft = false;
+        bool has_ttlt = false;
+        {
+            core_shared::Statement columns(
+                database.handle(), "PRAGMA table_info(mogo_agent_provider_turn_logs)");
+            while (columns.row()) {
+                if (columns.text(1) == "ttft_ms") has_ttft = true;
+                if (columns.text(1) == "ttlt_ms") has_ttlt = true;
+            }
+        }
+        if (!has_ttft) database.execute(addProviderTtftMigration);
+        if (!has_ttlt) database.execute(addProviderTtltMigration);
+        database.execute("COMMIT");
+    } catch (...) {
+        try {
+            database.execute("ROLLBACK");
+        } catch (...) {
+            // Keep the original migration error.
+        }
+        throw;
+    }
+}
+
+void bindPerformance(core_shared::Statement& statement, int ttft_index, int ttlt_index,
+                     const std::optional<ProviderPerformance>& performance) {
+    if (!performance) {
+        statement.bindNull(ttft_index);
+        statement.bindNull(ttlt_index);
+        return;
+    }
+    if (performance->ttft_ms < 0 || performance->ttlt_ms < performance->ttft_ms) {
+        throw std::invalid_argument("Invalid MoGo Agent Provider performance metrics");
+    }
+    statement.bind(ttft_index, performance->ttft_ms);
+    statement.bind(ttlt_index, performance->ttlt_ms);
+}
+
 }  // namespace
 
 SqliteTurnLogRepository::SqliteTurnLogRepository(const std::string& path) : database_(path) {
-    database_.execute(turnLogSchema);
+    migrateSchema(database_);
     writer_ = std::thread([this] { runWriter(); });
 }
 
@@ -142,13 +183,15 @@ VALUES (?, ?, ?, ?, ?, ?, ?)
         for (std::size_t index = 0; index < draft.provider_turns.size(); ++index) {
             core_shared::Statement insert_provider_turn(database_.handle(), R"SQL(
 INSERT INTO mogo_agent_provider_turn_logs
-    (agent_turn_id, sequence_number, request_json, response_json)
-VALUES (?, ?, ?, ?)
+    (agent_turn_id, sequence_number, request_json, response_json, ttft_ms, ttlt_ms)
+VALUES (?, ?, ?, ?, ?, ?)
 )SQL");
             insert_provider_turn.bind(1, id);
             insert_provider_turn.bind(2, static_cast<std::int64_t>(index));
             insert_provider_turn.bind(3, draft.provider_turns[index].request_json);
             insert_provider_turn.bind(4, draft.provider_turns[index].response_json);
+            bindPerformance(insert_provider_turn, 5, 6,
+                            draft.provider_turns[index].performance);
             insert_provider_turn.execute();
         }
         database_.execute("COMMIT");
@@ -212,7 +255,7 @@ std::vector<AgentTurnLog> SqliteTurnLogRepository::listByDate(const std::string&
     core_shared::Statement query(database_.handle(), R"SQL(
 SELECT logs.id, logs.input, logs.output, logs.response_id, logs.status, logs.error_code,
        logs.created_at, logs.log_date, provider.id, provider.request_json,
-       provider.response_json
+       provider.response_json, provider.ttft_ms, provider.ttlt_ms
 FROM mogo_agent_turn_logs logs
 LEFT JOIN mogo_agent_provider_turn_logs provider ON provider.agent_turn_id = logs.id
 WHERE logs.log_date = ?
@@ -236,10 +279,23 @@ ORDER BY logs.created_at ASC, logs.id ASC, provider.sequence_number ASC
             logs.push_back(std::move(log));
         }
         if (query.integer(8) != 0) {
-            logs.back().provider_turns.push_back({
+            ProviderTurn provider_turn{
                 .request_json = query.text(9),
                 .response_json = query.text(10),
-            });
+            };
+            const auto ttft = query.optionalInteger(11);
+            const auto ttlt = query.optionalInteger(12);
+            if (ttft.has_value() != ttlt.has_value() ||
+                (ttft && (*ttft < 0 || *ttlt < *ttft))) {
+                throw std::runtime_error("Invalid persisted MoGo Agent performance metrics");
+            }
+            if (ttft) {
+                provider_turn.performance = ProviderPerformance{
+                    .ttft_ms = *ttft,
+                    .ttlt_ms = *ttlt,
+                };
+            }
+            logs.back().provider_turns.push_back(std::move(provider_turn));
         }
     }
     return logs;

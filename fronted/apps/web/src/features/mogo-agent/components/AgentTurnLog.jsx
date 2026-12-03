@@ -4,7 +4,16 @@ import { useTranslation } from 'react-i18next';
 import { formatJsonForDisplay, mogoAgentErrorKey } from '@mogo/mogo-agent-core';
 import { selectVisibleAgentLogTurns } from '@mogo/mogo-agent-react';
 
-function ProviderTurnLog({ title, requestJson, responseJson, requestLabel, responseLabel }) {
+function ProviderTurnLog({
+  title,
+  requestJson,
+  responseJson,
+  performance,
+  showPerformance,
+  requestLabel,
+  responseLabel,
+  performanceLabel,
+}) {
   const [isExpanded, setIsExpanded] = useState(true);
   const contentId = useId();
 
@@ -49,6 +58,16 @@ function ProviderTurnLog({ title, requestJson, responseJson, requestLabel, respo
                 <pre className="whitespace-pre-wrap break-words font-mono text-xs leading-5 text-slate-800 dark:text-slate-200">{formatJsonForDisplay(responseJson)}</pre>
               </dd>
             </div>
+            {showPerformance && performance && (
+              <div>
+                <dt className="text-[11px] font-semibold uppercase text-red-700 dark:text-red-300">
+                  {performanceLabel}
+                </dt>
+                <dd className="mt-1 overflow-x-auto">
+                  <pre className="whitespace-pre-wrap break-words font-mono text-xs font-semibold leading-5 text-red-700 dark:text-red-300">{formatJsonForDisplay(JSON.stringify(performance))}</pre>
+                </dd>
+              </div>
+            )}
           </dl>
         </div>
       </div>
@@ -67,12 +86,13 @@ export function AgentTurnLog({
   const { t } = useTranslation();
   const scrollRef = useRef(null);
   const [hideErrorTurns, setHideErrorTurns] = useState(false);
+  const [showPerformance, setShowPerformance] = useState(false);
   const visibleTurns = selectVisibleAgentLogTurns(turns, hideErrorTurns);
 
   useEffect(() => {
     const container = scrollRef.current;
     if (container) container.scrollTop = container.scrollHeight;
-  }, [hideErrorTurns, turns]);
+  }, [hideErrorTurns, showPerformance, turns]);
 
   return (
     <aside className="flex min-h-[50vh] min-w-0 flex-col border-t border-slate-200 bg-slate-50/60 dark:border-slate-800 dark:bg-slate-900/30 md:min-h-0 md:border-l md:border-t-0">
@@ -92,7 +112,7 @@ export function AgentTurnLog({
             />
           </label>
         </div>
-        <div className="ml-auto flex shrink-0 items-center gap-3">
+        <div className="ml-auto flex flex-wrap items-center justify-end gap-x-3 gap-y-2">
           <label className="inline-flex cursor-pointer items-center gap-1.5 text-xs text-slate-600 dark:text-slate-300">
             <input
               type="checkbox"
@@ -101,6 +121,15 @@ export function AgentTurnLog({
               className="h-3.5 w-3.5 cursor-pointer accent-slate-700 dark:accent-slate-300"
             />
             <span>{t('mogoAgentLogHideErrors')}</span>
+          </label>
+          <label className="inline-flex cursor-pointer items-center gap-1.5 text-xs text-slate-600 dark:text-slate-300">
+            <input
+              type="checkbox"
+              checked={showPerformance}
+              onChange={event => setShowPerformance(event.target.checked)}
+              className="h-3.5 w-3.5 cursor-pointer accent-slate-700 dark:accent-slate-300"
+            />
+            <span>{t('mogoAgentLogShowPerformance')}</span>
           </label>
           <span className="shrink-0 text-xs text-slate-500 dark:text-slate-400">
             {t('mogoAgentLogCount', { count: visibleTurns.length })}
@@ -139,8 +168,11 @@ export function AgentTurnLog({
                   })}
                   requestJson={providerTurn.requestJson}
                   responseJson={providerTurn.responseJson}
+                  performance={providerTurn.performance}
+                  showPerformance={showPerformance}
                   requestLabel={t('mogoAgentLogRequest')}
                   responseLabel={t('mogoAgentLogResponse')}
+                  performanceLabel={t('mogoAgentLogPerformance')}
                 />
               ));
             }

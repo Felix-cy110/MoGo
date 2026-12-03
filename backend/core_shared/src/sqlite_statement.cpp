@@ -31,6 +31,10 @@ void Statement::execute() {
 }
 
 std::int64_t Statement::integer(int column) const { return sqlite3_column_int64(statement_, column); }
+std::optional<std::int64_t> Statement::optionalInteger(int column) const {
+    if (sqlite3_column_type(statement_, column) == SQLITE_NULL) return std::nullopt;
+    return integer(column);
+}
 int Statement::intValue(int column) const { return sqlite3_column_int(statement_, column); }
 std::string Statement::text(int column) const {
     const auto* value = sqlite3_column_text(statement_, column);

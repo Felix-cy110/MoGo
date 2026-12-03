@@ -1,5 +1,8 @@
 #pragma once
 
+// Keep synchronized with database/migrations/V005__mogo_agent_turn_logs.sql and
+// database/migrations/V006__mogo_agent_provider_performance.sql.
+
 namespace mogo::mogo_agent {
 
 inline constexpr auto turnLogSchema = R"SQL(
@@ -24,8 +27,24 @@ CREATE TABLE IF NOT EXISTS mogo_agent_provider_turn_logs (
     sequence_number INTEGER NOT NULL CHECK (sequence_number >= 0),
     request_json TEXT NOT NULL,
     response_json TEXT NOT NULL,
+    ttft_ms INTEGER CHECK (ttft_ms IS NULL OR ttft_ms >= 0),
+    ttlt_ms INTEGER CHECK (ttlt_ms IS NULL OR ttlt_ms >= 0),
+    CHECK (
+        (ttft_ms IS NULL AND ttlt_ms IS NULL) OR
+        (ttft_ms IS NOT NULL AND ttlt_ms IS NOT NULL AND ttlt_ms >= ttft_ms)
+    ),
     UNIQUE(agent_turn_id, sequence_number)
 );
+)SQL";
+
+inline constexpr auto addProviderTtftMigration = R"SQL(
+ALTER TABLE mogo_agent_provider_turn_logs
+ADD COLUMN ttft_ms INTEGER CHECK (ttft_ms IS NULL OR ttft_ms >= 0);
+)SQL";
+
+inline constexpr auto addProviderTtltMigration = R"SQL(
+ALTER TABLE mogo_agent_provider_turn_logs
+ADD COLUMN ttlt_ms INTEGER CHECK (ttlt_ms IS NULL OR ttlt_ms >= 0);
 )SQL";
 
 }  // namespace mogo::mogo_agent

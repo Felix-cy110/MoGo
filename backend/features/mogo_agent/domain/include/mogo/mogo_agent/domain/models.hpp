@@ -42,9 +42,15 @@ struct AgentResponse {
     std::string text;
 };
 
+struct ProviderPerformance {
+    std::int64_t ttft_ms{};
+    std::int64_t ttlt_ms{};
+};
+
 struct ProviderTurn {
     std::string request_json;
     std::string response_json;
+    std::optional<ProviderPerformance> performance;
 };
 
 struct ProviderCallResult {
