@@ -5,6 +5,7 @@
 
 #include <algorithm>
 #include <chrono>
+#include <cmath>
 #include <ctime>
 #include <iomanip>
 #include <limits>
@@ -65,16 +66,19 @@ void migrateSchema(core_shared::SqliteDatabase& database) {
         database.execute(turnLogSchema);
         bool has_ttft = false;
         bool has_ttlt = false;
+        bool has_cache_hit_rate = false;
         {
             core_shared::Statement columns(
                 database.handle(), "PRAGMA table_info(mogo_agent_provider_turn_logs)");
             while (columns.row()) {
                 if (columns.text(1) == "ttft_ms") has_ttft = true;
                 if (columns.text(1) == "ttlt_ms") has_ttlt = true;
+                if (columns.text(1) == "cache_hit_rate") has_cache_hit_rate = true;
             }
         }
         if (!has_ttft) database.execute(addProviderTtftMigration);
         if (!has_ttlt) database.execute(addProviderTtltMigration);
+        if (!has_cache_hit_rate) database.execute(addProviderCacheHitRateMigration);
         database.execute("COMMIT");
     } catch (...) {
         try {
@@ -87,17 +91,29 @@ void migrateSchema(core_shared::SqliteDatabase& database) {
 }
 
 void bindPerformance(core_shared::Statement& statement, int ttft_index, int ttlt_index,
+                     int cache_hit_rate_index,
                      const std::optional<ProviderPerformance>& performance) {
-    if (!performance) {
+    if (!performance || !performance->time_cost) {
         statement.bindNull(ttft_index);
         statement.bindNull(ttlt_index);
+    } else {
+        const auto& time_cost = *performance->time_cost;
+        if (time_cost.ttft_ms < 0 || time_cost.ttlt_ms < time_cost.ttft_ms) {
+            throw std::invalid_argument("Invalid MoGo Agent Provider time cost metrics");
+        }
+        statement.bind(ttft_index, time_cost.ttft_ms);
+        statement.bind(ttlt_index, time_cost.ttlt_ms);
+    }
+
+    if (!performance || !performance->kv_cache) {
+        statement.bindNull(cache_hit_rate_index);
         return;
     }
-    if (performance->ttft_ms < 0 || performance->ttlt_ms < performance->ttft_ms) {
-        throw std::invalid_argument("Invalid MoGo Agent Provider performance metrics");
+    const auto cache_hit_rate = performance->kv_cache->cache_hit_rate;
+    if (!std::isfinite(cache_hit_rate) || cache_hit_rate < 0.0 || cache_hit_rate > 1.0) {
+        throw std::invalid_argument("Invalid MoGo Agent Provider cache hit rate");
     }
-    statement.bind(ttft_index, performance->ttft_ms);
-    statement.bind(ttlt_index, performance->ttlt_ms);
+    statement.bind(cache_hit_rate_index, cache_hit_rate);
 }
 
 }  // namespace
@@ -183,14 +199,15 @@ VALUES (?, ?, ?, ?, ?, ?, ?)
         for (std::size_t index = 0; index < draft.provider_turns.size(); ++index) {
             core_shared::Statement insert_provider_turn(database_.handle(), R"SQL(
 INSERT INTO mogo_agent_provider_turn_logs
-    (agent_turn_id, sequence_number, request_json, response_json, ttft_ms, ttlt_ms)
-VALUES (?, ?, ?, ?, ?, ?)
+    (agent_turn_id, sequence_number, request_json, response_json,
+     ttft_ms, ttlt_ms, cache_hit_rate)
+VALUES (?, ?, ?, ?, ?, ?, ?)
 )SQL");
             insert_provider_turn.bind(1, id);
             insert_provider_turn.bind(2, static_cast<std::int64_t>(index));
             insert_provider_turn.bind(3, draft.provider_turns[index].request_json);
             insert_provider_turn.bind(4, draft.provider_turns[index].response_json);
-            bindPerformance(insert_provider_turn, 5, 6,
+            bindPerformance(insert_provider_turn, 5, 6, 7,
                             draft.provider_turns[index].performance);
             insert_provider_turn.execute();
         }
@@ -255,7 +272,8 @@ std::vector<AgentTurnLog> SqliteTurnLogRepository::listByDate(const std::string&
     core_shared::Statement query(database_.handle(), R"SQL(
 SELECT logs.id, logs.input, logs.output, logs.response_id, logs.status, logs.error_code,
        logs.created_at, logs.log_date, provider.id, provider.request_json,
-       provider.response_json, provider.ttft_ms, provider.ttlt_ms
+       provider.response_json, provider.ttft_ms, provider.ttlt_ms,
+       provider.cache_hit_rate
 FROM mogo_agent_turn_logs logs
 LEFT JOIN mogo_agent_provider_turn_logs provider ON provider.agent_turn_id = logs.id
 WHERE logs.log_date = ?
@@ -285,15 +303,25 @@ ORDER BY logs.created_at ASC, logs.id ASC, provider.sequence_number ASC
             };
             const auto ttft = query.optionalInteger(11);
             const auto ttlt = query.optionalInteger(12);
+            const auto cache_hit_rate = query.optionalDouble(13);
             if (ttft.has_value() != ttlt.has_value() ||
                 (ttft && (*ttft < 0 || *ttlt < *ttft))) {
-                throw std::runtime_error("Invalid persisted MoGo Agent performance metrics");
+                throw std::runtime_error("Invalid persisted MoGo Agent time cost metrics");
+            }
+            if (cache_hit_rate &&
+                (!std::isfinite(*cache_hit_rate) || *cache_hit_rate < 0.0 ||
+                 *cache_hit_rate > 1.0)) {
+                throw std::runtime_error("Invalid persisted MoGo Agent cache hit rate");
             }
             if (ttft) {
-                provider_turn.performance = ProviderPerformance{
-                    .ttft_ms = *ttft,
-                    .ttlt_ms = *ttlt,
-                };
+                provider_turn.performance.emplace();
+                provider_turn.performance->time_cost = ProviderTimeCost{
+                    .ttft_ms = *ttft, .ttlt_ms = *ttlt};
+            }
+            if (cache_hit_rate) {
+                if (!provider_turn.performance) provider_turn.performance.emplace();
+                provider_turn.performance->kv_cache = ProviderKvCache{
+                    .cache_hit_rate = *cache_hit_rate};
             }
             logs.back().provider_turns.push_back(std::move(provider_turn));
         }

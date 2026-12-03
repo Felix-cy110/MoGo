@@ -17,6 +17,7 @@ void Statement::bind(int index, std::int64_t value) {
     check(sqlite3_bind_int64(statement_, index, value));
 }
 void Statement::bind(int index, int value) { check(sqlite3_bind_int(statement_, index, value)); }
+void Statement::bind(int index, double value) { check(sqlite3_bind_double(statement_, index, value)); }
 void Statement::bindNull(int index) { check(sqlite3_bind_null(statement_, index)); }
 
 bool Statement::row() {
@@ -34,6 +35,11 @@ std::int64_t Statement::integer(int column) const { return sqlite3_column_int64(
 std::optional<std::int64_t> Statement::optionalInteger(int column) const {
     if (sqlite3_column_type(statement_, column) == SQLITE_NULL) return std::nullopt;
     return integer(column);
+}
+double Statement::doubleValue(int column) const { return sqlite3_column_double(statement_, column); }
+std::optional<double> Statement::optionalDouble(int column) const {
+    if (sqlite3_column_type(statement_, column) == SQLITE_NULL) return std::nullopt;
+    return doubleValue(column);
 }
 int Statement::intValue(int column) const { return sqlite3_column_int(statement_, column); }
 std::string Statement::text(int column) const {

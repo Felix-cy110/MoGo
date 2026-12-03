@@ -173,7 +173,9 @@ mogo_agent/
 ## Provider Turn 性能数据
 
 - 性能数据属于单个原子 `ProviderTurn`，独立于 Provider 原始请求和响应 JSON；禁止向 `requestJson` 或 `responseJson` 注入本地埋点字段。
-- 对外统一序列化为 `performance.TTFT` 和 `performance.TTLT`，单位均为毫秒。旧日志或无法采集的记录使用 `performance: null`，不得用 `0` 伪造缺失数据。
+- 对外统一将耗时序列化为 `performance.time_cost.TTFT` 和 `performance.time_cost.TTLT`，单位均为毫秒；KV Cache 指标序列化为 `performance.kv_cache.cache_hit_rate`，采用 `0.0` 至 `1.0` 的比例值。
+- `cache_hit_rate` 只能根据 Provider 最终响应中的 `usage.input_tokens_details.cached_tokens / usage.input_tokens` 计算。Provider 未返回统计、输入 token 为零或数据非法时使用 `kv_cache: null`，不得推测命中情况。
+- 旧日志或完全无法采集性能数据的记录使用 `performance: null`；只有部分指标可用时保留 `performance` 对象，并将缺失的子对象序列化为 `null`，不得用 `0` 伪造缺失数据。
 - TTFT 从一次 application 层 Provider 调用开始计时，到首个非空 `response.output_text.delta` 可观察时结束；TTLT 使用同一起点，到最后一个非空文本增量可观察时结束。
 - 流式响应没有文本 delta、仅能从最终完整响应取得文本时，TTFT 与 TTLT 都回退为完整响应可观察时间。非流式响应无法观察 token 边界，两个指标都使用完整响应可解析的客户端时间。
 - 计时必须使用单调时钟，避免设备系统时间调整产生负数；需要满足 `TTFT >= 0` 且 `TTLT >= TTFT`。内部重试属于同一次 Provider Turn，计时包含重试和退避带来的总等待时间。

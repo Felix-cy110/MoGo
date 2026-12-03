@@ -33,9 +33,22 @@ template <typename Json>
 Json providerTurnJson(const ::mogo::mogo_agent::ProviderTurn& turn) {
     Json performance = nullptr;
     if (turn.performance) {
+        Json time_cost = nullptr;
+        if (turn.performance->time_cost) {
+            time_cost = {
+                {"TTFT", turn.performance->time_cost->ttft_ms},
+                {"TTLT", turn.performance->time_cost->ttlt_ms},
+            };
+        }
+        Json kv_cache = nullptr;
+        if (turn.performance->kv_cache) {
+            kv_cache = {
+                {"cache_hit_rate", turn.performance->kv_cache->cache_hit_rate},
+            };
+        }
         performance = {
-            {"TTFT", turn.performance->ttft_ms},
-            {"TTLT", turn.performance->ttlt_ms},
+            {"time_cost", std::move(time_cost)},
+            {"kv_cache", std::move(kv_cache)},
         };
     }
     return {

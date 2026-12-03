@@ -1,7 +1,8 @@
 #pragma once
 
 // Keep synchronized with database/migrations/V005__mogo_agent_turn_logs.sql and
-// database/migrations/V006__mogo_agent_provider_performance.sql.
+// database/migrations/V006__mogo_agent_provider_performance.sql and
+// database/migrations/V007__mogo_agent_provider_kv_cache.sql.
 
 namespace mogo::mogo_agent {
 
@@ -29,6 +30,10 @@ CREATE TABLE IF NOT EXISTS mogo_agent_provider_turn_logs (
     response_json TEXT NOT NULL,
     ttft_ms INTEGER CHECK (ttft_ms IS NULL OR ttft_ms >= 0),
     ttlt_ms INTEGER CHECK (ttlt_ms IS NULL OR ttlt_ms >= 0),
+    cache_hit_rate REAL CHECK (
+        cache_hit_rate IS NULL OR
+        (cache_hit_rate >= 0.0 AND cache_hit_rate <= 1.0)
+    ),
     CHECK (
         (ttft_ms IS NULL AND ttlt_ms IS NULL) OR
         (ttft_ms IS NOT NULL AND ttlt_ms IS NOT NULL AND ttlt_ms >= ttft_ms)
@@ -45,6 +50,14 @@ ADD COLUMN ttft_ms INTEGER CHECK (ttft_ms IS NULL OR ttft_ms >= 0);
 inline constexpr auto addProviderTtltMigration = R"SQL(
 ALTER TABLE mogo_agent_provider_turn_logs
 ADD COLUMN ttlt_ms INTEGER CHECK (ttlt_ms IS NULL OR ttlt_ms >= 0);
+)SQL";
+
+inline constexpr auto addProviderCacheHitRateMigration = R"SQL(
+ALTER TABLE mogo_agent_provider_turn_logs
+ADD COLUMN cache_hit_rate REAL CHECK (
+    cache_hit_rate IS NULL OR
+    (cache_hit_rate >= 0.0 AND cache_hit_rate <= 1.0)
+);
 )SQL";
 
 }  // namespace mogo::mogo_agent
