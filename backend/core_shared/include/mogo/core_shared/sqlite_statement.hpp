@@ -16,12 +16,15 @@ public:
     void bind(int index, const std::string& value);
     void bind(int index, std::int64_t value);
     void bind(int index, int value);
+    void bind(int index, double value);
     void bindNull(int index);
     bool row();
     void execute();
 
     [[nodiscard]] std::int64_t integer(int column) const;
     [[nodiscard]] std::optional<std::int64_t> optionalInteger(int column) const;
+    [[nodiscard]] double doubleValue(int column) const;
+    [[nodiscard]] std::optional<double> optionalDouble(int column) const;
     [[nodiscard]] int intValue(int column) const;
     [[nodiscard]] std::string text(int column) const;
     [[nodiscard]] std::optional<std::string> optionalText(int column) const;

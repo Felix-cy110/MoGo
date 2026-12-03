@@ -15,7 +15,7 @@ Provider 只处理请求/响应转换、SSE 事件归一化和供应商错误映
 
 每次成功调用同时返回原始请求 JSON Body 和 Provider JSON 输出，供 application 按调用顺序组成 `providerTurns` 调试轨迹。流式响应日志只保留 `response.completed` 事件中的最终响应对象，不记录中间 SSE 事件或文本增量；如果流结束时没有完整响应对象，则按失败处理。轨迹不得包含 Authorization Header 或 API Key，也不得用最终回答文本反向重建 Provider 响应。
 
-每个成功的 Provider Turn 使用单调时钟记录独立的性能数据。流式 TTFT 取首个非空文本增量，TTLT 取最后一个非空文本增量；只有最终完整响应文本时二者回退到完整响应可观察时间。非流式模式无法观察 token 边界，因此 TTFT 与 TTLT 相同。该数据通过 `performance` 与原始请求、响应并列传递，不写入供应商 JSON。
+每个成功的 Provider Turn 使用单调时钟记录独立的性能数据。流式 TTFT 取首个非空文本增量，TTLT 取最后一个非空文本增量；只有最终完整响应文本时二者回退到完整响应可观察时间。非流式模式无法观察 token 边界，因此 TTFT 与 TTLT 相同。耗时放在 `performance.time_cost` 下；适配器还会根据最终响应的 `usage.input_tokens_details.cached_tokens / usage.input_tokens` 计算 `performance.kv_cache.cache_hit_rate`。Provider 未返回 usage 时缓存指标为空。所有本地性能数据都与原始请求、响应并列传递，不写入供应商 JSON。
 
 流式模式只把 `response.output_text.delta` 作为用户可见文本增量；`response.completed` 提供最终完整响应。`response.incomplete`、`response.failed`、非法事件 JSON 和中途断线均按失败处理，不得将部分内容写入短期记忆。
 

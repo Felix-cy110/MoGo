@@ -41,7 +41,10 @@ public:
 
     HttpResponse post(const HttpRequest& value) override {
         request = value;
-        return {.status = 200, .body = R"({"id":"response-1","output_text":"后端回答"})"};
+        return {
+            .status = 200,
+            .body = R"({"id":"response-1","output_text":"后端回答","usage":{"input_tokens":100,"input_tokens_details":{"cached_tokens":75}}})",
+        };
     }
 };
 
@@ -90,14 +93,17 @@ int main() {
             check(provider_turns.size() == 1 &&
                       provider_turns.at(0).at("requestJson") == transport_view->request.body &&
                       provider_turns.at(0).at("responseJson") ==
-                          R"({"id":"response-1","output_text":"后端回答"})",
+                          R"({"id":"response-1","output_text":"后端回答","usage":{"input_tokens":100,"input_tokens_details":{"cached_tokens":75}}})",
                   "Native Agent response must expose the raw Provider turn");
             const auto& performance = provider_turns.at(0).at("performance");
-            check(performance.is_object() && performance.at("TTFT").is_number_integer() &&
-                      performance.at("TTLT").is_number_integer() &&
-                      performance.at("TTFT").get<std::int64_t>() >= 0 &&
-                      performance.at("TTLT").get<std::int64_t>() >=
-                          performance.at("TTFT").get<std::int64_t>(),
+            const auto& time_cost = performance.at("time_cost");
+            const auto& kv_cache = performance.at("kv_cache");
+            check(performance.is_object() && time_cost.at("TTFT").is_number_integer() &&
+                      time_cost.at("TTLT").is_number_integer() &&
+                      time_cost.at("TTFT").get<std::int64_t>() >= 0 &&
+                      time_cost.at("TTLT").get<std::int64_t>() >=
+                          time_cost.at("TTFT").get<std::int64_t>() &&
+                      kv_cache.at("cache_hit_rate") == 0.75,
                   "Native Agent response must expose Provider performance metrics");
             check(transport_view->request.headers.at("Authorization") == "Bearer secret-key",
                   "Native Agent did not use saved authorization");
@@ -115,7 +121,7 @@ int main() {
             check(second_provider_turns.size() == 1 &&
                       second_provider_turns.at(0).at("requestJson") == transport_view->request.body &&
                       second_provider_turns.at(0).at("responseJson") ==
-                          R"({"id":"response-1","output_text":"后端回答"})",
+                          R"({"id":"response-1","output_text":"后端回答","usage":{"input_tokens":100,"input_tokens_details":{"cached_tokens":75}}})",
                   "Second native response must expose the raw Provider turn");
             check(Json::parse(transport_view->request.body).at("input") == Json::array({
                       {{"role", "user"}, {"content", "你好"}},

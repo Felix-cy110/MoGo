@@ -59,7 +59,9 @@ struct TemporarySettings final {
 
 class FakeHttpTransport final : public HttpTransport {
 public:
-    HttpResponse response{.status = 200, .body = R"({"id":"response-1","output_text":"回答"})"};
+    HttpResponse response{
+        .status = 200,
+        .body = R"({"id":"response-1","output_text":"回答","usage":{"input_tokens":100,"input_tokens_details":{"cached_tokens":75}}})"};
     std::deque<HttpResponse> responses;
     std::vector<std::string> stream_chunks;
     HttpResponse stream_response{.status = 200};
@@ -236,10 +238,14 @@ void testSettingsPersistenceAndRequests() {
               result.provider_turns.front().response_json == transport.response.body,
           "Service response must expose the raw first Provider turn");
     check(result.provider_turns.front().performance &&
-              result.provider_turns.front().performance->ttft_ms >= 0 &&
-              result.provider_turns.front().performance->ttlt_ms ==
-                  result.provider_turns.front().performance->ttft_ms,
+              result.provider_turns.front().performance->time_cost &&
+              result.provider_turns.front().performance->time_cost->ttft_ms >= 0 &&
+              result.provider_turns.front().performance->time_cost->ttlt_ms ==
+                  result.provider_turns.front().performance->time_cost->ttft_ms,
           "A non-streaming Provider turn must expose one observable latency for TTFT and TTLT");
+    check(result.provider_turns.front().performance->kv_cache &&
+              result.provider_turns.front().performance->kv_cache->cache_hit_rate == 0.75,
+          "A Provider turn must expose the cache hit rate from Responses usage");
     check(transport.request.url == "https://api.deepseek.com/responses", "Unexpected DeepSeek endpoint");
     check(transport.request.headers.at("Authorization") == "Bearer secret-key",
           "Persisted API key was not used");
@@ -265,6 +271,9 @@ void testSettingsPersistenceAndRequests() {
               second_result.provider_turns.front().request_json == transport.request.body &&
               second_result.provider_turns.front().response_json == transport.response.body,
           "Service response must expose the raw second Provider turn");
+    check(second_result.provider_turns.front().performance &&
+              !second_result.provider_turns.front().performance->kv_cache,
+          "Missing Provider usage must not invent a cache hit rate");
     check(nlohmann::json::parse(transport.request.body).at("input") ==
               nlohmann::json::array({
                   {{"role", "user"}, {"content", "你好"}},
@@ -348,7 +357,7 @@ void testStreamingProviderResponse() {
         "event: response.created\ndata: {\"type\":\"response.created\",\"response\":{\"id\":\"response-stream\"}}\n\n",
         "event: response.output_text.delta\ndata: {\"type\":\"response.output_text.delta\",\"delta\":\"你",
         "好\"}\n\nevent: response.output_text.delta\ndata: {\"type\":\"response.output_text.delta\",\"delta\":\"！\"}\n\n",
-        "event: response.completed\ndata: {\"type\":\"response.completed\",\"response\":{\"id\":\"response-stream\",\"status\":\"completed\",\"output_text\":\"你好！\"}}\n\n",
+        "event: response.completed\ndata: {\"type\":\"response.completed\",\"response\":{\"id\":\"response-stream\",\"status\":\"completed\",\"output_text\":\"你好！\",\"usage\":{\"input_tokens\":80,\"input_tokens_details\":{\"cached_tokens\":20}}}}\n\n",
     };
     DeepSeekResponsesProvider provider(transport);
     InMemoryTurnLogRepository logs;
@@ -374,10 +383,14 @@ void testStreamingProviderResponse() {
     check(!final_response.contains("type") && !final_response.contains("delta"),
           "Provider log must not include SSE event envelopes or intermediate deltas");
     check(result.provider_turns.at(0).performance &&
-              result.provider_turns.at(0).performance->ttft_ms >= 0 &&
-              result.provider_turns.at(0).performance->ttlt_ms >=
-                  result.provider_turns.at(0).performance->ttft_ms,
+              result.provider_turns.at(0).performance->time_cost &&
+              result.provider_turns.at(0).performance->time_cost->ttft_ms >= 0 &&
+              result.provider_turns.at(0).performance->time_cost->ttlt_ms >=
+                  result.provider_turns.at(0).performance->time_cost->ttft_ms,
           "Streaming Provider performance must preserve TTFT and TTLT ordering");
+    check(result.provider_turns.at(0).performance->kv_cache &&
+              result.provider_turns.at(0).performance->kv_cache->cache_hit_rate == 0.25,
+          "Streaming Provider performance must parse cache usage from the completed response");
 
     transport.response = {.status = 200, .body = R"({"id":"response-next","output_text":"继续回答"})"};
     service.createResponse("继续");
@@ -422,7 +435,9 @@ void testStreamingPerformanceFallsBackToCompletedResponse() {
 
     const auto result = provider.createResponseStream(request, [](std::string_view) {});
     check(result.response.text == "完整回答" && result.turn.performance &&
-              result.turn.performance->ttft_ms == result.turn.performance->ttlt_ms,
+              result.turn.performance->time_cost &&
+              result.turn.performance->time_cost->ttft_ms ==
+                  result.turn.performance->time_cost->ttlt_ms,
           "A completed response without deltas must use one fallback observation time");
 }
 
@@ -610,7 +625,10 @@ void testTurnLogSqlitePersistence() {
                 {
                     .request_json = R"({"step":1})",
                     .response_json = R"({"result":1})",
-                    .performance = ProviderPerformance{.ttft_ms = 12, .ttlt_ms = 34},
+                    .performance = ProviderPerformance{
+                        .time_cost = ProviderTimeCost{.ttft_ms = 12, .ttlt_ms = 34},
+                        .kv_cache = ProviderKvCache{.cache_hit_rate = 0.75},
+                    },
                 },
                 {.request_json = R"({"step":2})", .response_json = R"({"result":2})"},
             },
@@ -631,8 +649,11 @@ void testTurnLogSqlitePersistence() {
               logs.front().provider_turns.size() == 2 &&
               logs.front().provider_turns[0].request_json == R"({"step":1})" &&
               logs.front().provider_turns[0].performance &&
-              logs.front().provider_turns[0].performance->ttft_ms == 12 &&
-              logs.front().provider_turns[0].performance->ttlt_ms == 34 &&
+              logs.front().provider_turns[0].performance->time_cost &&
+              logs.front().provider_turns[0].performance->time_cost->ttft_ms == 12 &&
+              logs.front().provider_turns[0].performance->time_cost->ttlt_ms == 34 &&
+              logs.front().provider_turns[0].performance->kv_cache &&
+              logs.front().provider_turns[0].performance->kv_cache->cache_hit_rate == 0.75 &&
               logs.front().provider_turns[1].request_json == R"({"step":2})" &&
               !logs.front().provider_turns[1].performance,
           "Provider turns must retain their order under the parent Agent turn");
@@ -687,7 +708,10 @@ void testProviderPerformanceMigration() {
             .provider_turns = {{
                 .request_json = R"({"step":1})",
                 .response_json = R"({"result":1})",
-                .performance = ProviderPerformance{.ttft_ms = 7, .ttlt_ms = 19},
+                .performance = ProviderPerformance{
+                    .time_cost = ProviderTimeCost{.ttft_ms = 7, .ttlt_ms = 19},
+                    .kv_cache = ProviderKvCache{.cache_hit_rate = 0.5},
+                },
             }},
         });
     }
@@ -696,8 +720,11 @@ void testProviderPerformanceMigration() {
     const auto migrated_logs = reopened.listByDate(log_date);
     check(migrated_logs.size() == 2 && migrated_logs.back().provider_turns.size() == 1 &&
               migrated_logs.back().provider_turns.front().performance &&
-              migrated_logs.back().provider_turns.front().performance->ttft_ms == 7 &&
-              migrated_logs.back().provider_turns.front().performance->ttlt_ms == 19,
+              migrated_logs.back().provider_turns.front().performance->time_cost &&
+              migrated_logs.back().provider_turns.front().performance->time_cost->ttft_ms == 7 &&
+              migrated_logs.back().provider_turns.front().performance->time_cost->ttlt_ms == 19 &&
+              migrated_logs.back().provider_turns.front().performance->kv_cache &&
+              migrated_logs.back().provider_turns.front().performance->kv_cache->cache_hit_rate == 0.5,
           "The V005 schema must migrate before persisting Provider performance metrics");
 }
 

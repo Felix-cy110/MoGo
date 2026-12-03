@@ -42,9 +42,18 @@ struct AgentResponse {
     std::string text;
 };
 
-struct ProviderPerformance {
+struct ProviderTimeCost {
     std::int64_t ttft_ms{};
     std::int64_t ttlt_ms{};
+};
+
+struct ProviderKvCache {
+    double cache_hit_rate{};
+};
+
+struct ProviderPerformance {
+    std::optional<ProviderTimeCost> time_cost;
+    std::optional<ProviderKvCache> kv_cache;
 };
 
 struct ProviderTurn {

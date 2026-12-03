@@ -7,6 +7,7 @@
 
 #include <algorithm>
 #include <chrono>
+#include <cmath>
 #include <cctype>
 #include <thread>
 #include <utility>
@@ -118,7 +119,7 @@ ApplicationError responseError(int status) {
     }
 }
 
-ProviderPerformance performanceBetween(
+ProviderTimeCost timeCostBetween(
     PerformanceClock::time_point started_at,
     PerformanceClock::time_point first_output_at,
     PerformanceClock::time_point last_output_at) {
@@ -129,6 +130,40 @@ ProviderPerformance performanceBetween(
     return {
         .ttft_ms = elapsed(first_output_at),
         .ttlt_ms = elapsed(last_output_at),
+    };
+}
+
+std::optional<ProviderKvCache> kvCacheFromUsage(const Json& response) {
+    if (!response.contains("usage") || !response.at("usage").is_object()) return std::nullopt;
+    const auto& usage = response.at("usage");
+    if (!usage.contains("input_tokens") || !usage.at("input_tokens").is_number_integer() ||
+        !usage.contains("input_tokens_details") ||
+        !usage.at("input_tokens_details").is_object()) {
+        return std::nullopt;
+    }
+    const auto& details = usage.at("input_tokens_details");
+    if (!details.contains("cached_tokens") ||
+        !details.at("cached_tokens").is_number_integer()) {
+        return std::nullopt;
+    }
+
+    const auto input_tokens = usage.at("input_tokens").get<double>();
+    const auto cached_tokens = details.at("cached_tokens").get<double>();
+    if (!std::isfinite(input_tokens) || !std::isfinite(cached_tokens) || input_tokens <= 0.0 ||
+        cached_tokens < 0.0 || cached_tokens > input_tokens) {
+        return std::nullopt;
+    }
+    return ProviderKvCache{.cache_hit_rate = cached_tokens / input_tokens};
+}
+
+ProviderPerformance providerPerformance(
+    PerformanceClock::time_point started_at,
+    PerformanceClock::time_point first_output_at,
+    PerformanceClock::time_point last_output_at,
+    const Json& response) {
+    return {
+        .time_cost = timeCostBetween(started_at, first_output_at, last_output_at),
+        .kv_cache = kvCacheFromUsage(response),
     };
 }
 
@@ -179,8 +214,8 @@ ProviderCallResult DeepSeekResponsesProvider::createResponse(const ResponseReque
         .turn = {
             .request_json = http_request.body,
             .response_json = response.body,
-            .performance = performanceBetween(
-                started_at, response_observed_at, response_observed_at),
+            .performance = providerPerformance(
+                started_at, response_observed_at, response_observed_at, body),
         },
     };
 }
@@ -288,8 +323,8 @@ ProviderCallResult DeepSeekResponsesProvider::createResponseStream(
             .turn = {
                 .request_json = http_request.body,
                 .response_json = completed_response.dump(),
-                .performance = performanceBetween(
-                    started_at, first_observed_at, last_observed_at),
+                .performance = providerPerformance(
+                    started_at, first_observed_at, last_observed_at, completed_response),
             },
         };
     }

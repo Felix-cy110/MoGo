@@ -95,3 +95,7 @@
 ## 原子 Provider Turn 的性能数据
 
 > 可以，那就按照第二个思路来，字段不要叫time_cost，我希望设置两个字段，一个是TTFT，一个是TTLT，单位都是毫秒。这些都归属于性能数据（performance字段下的），而且都是对标每个原子turn。所以，右侧日志我希望再增加一个选项框，打勾后可以显示performance字段（在日志里要标红，这样现眼一点）
+
+## 性能数据分组与 KV Cache 命中率
+
+> 刚刚做的TTFT和TTLT，我希望在performance里是time_cost下的；现在我希望在performance里加一个kv_cache，里面有缓存命中率字段（cache_hit_rate）
