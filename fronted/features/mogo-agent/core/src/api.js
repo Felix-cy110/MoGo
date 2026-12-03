@@ -70,6 +70,7 @@ export const createMoGoAgentApi = (options = {}) => {
       `/agent/turns${cursor ? `?cursor=${encodeURIComponent(cursor)}` : ''}`,
     ),
     getTurnLogs: date => request(`/agent/logs?date=${encodeURIComponent(date)}`),
+    clearContext: () => request('/agent/context', { method: 'DELETE' }),
     saveSettings: apiKey =>
       request('/agent/settings', {
         method: 'PUT',

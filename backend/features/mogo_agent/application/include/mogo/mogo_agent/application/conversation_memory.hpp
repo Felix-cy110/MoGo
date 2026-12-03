@@ -21,6 +21,7 @@ public:
     void restore(std::vector<ConversationTurn> turns);
     std::vector<AgentMessage> prepare(std::string current_input);
     void record(std::string user_input, const AgentResponse& response);
+    void clear() noexcept;
     [[nodiscard]] std::size_t completedTurns() const noexcept { return turns_.size(); }
 
 private:

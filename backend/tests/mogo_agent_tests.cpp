@@ -150,10 +150,15 @@ public:
         logs.push_back(log);
     }
 
+    void resetConversationContext() override {
+        reset_after_turn_id_ = next_id_ - 1;
+    }
+
     std::vector<ConversationTurn> listRecentCompletedTurns(std::size_t limit) override {
         std::vector<ConversationTurn> result;
         for (auto item = logs.rbegin(); item != logs.rend() && result.size() < limit; ++item) {
-            if (item->status != AgentTurnLogStatus::completed) continue;
+            if (item->id <= reset_after_turn_id_ ||
+                item->status != AgentTurnLogStatus::completed) continue;
             result.push_back({
                 .user_message = {.role = AgentMessageRole::user, .content = item->input},
                 .assistant_message = {.role = AgentMessageRole::assistant, .content = item->output},
@@ -190,6 +195,7 @@ public:
 
 private:
     std::int64_t next_id_{1};
+    std::int64_t reset_after_turn_id_{};
 };
 
 void expectError(const char* code, const std::function<void()>& action) {
@@ -584,6 +590,49 @@ void testPersistedConversationRestoreUsesSuccessfulTurnsAndLimits() {
           "Restored conversation must ignore failed turns and reserve room for the current turn");
 }
 
+void testConversationContextResetPreservesHistoryAndPersistsBoundary() {
+    TemporarySettings file;
+    const auto database_path = (file.directory / "mogo.db").string();
+    JsonSettingsRepository settings(file.path());
+    settings.save({.api_key = "key"});
+
+    {
+        SqliteTurnLogRepository repository(database_path);
+        RecordingProvider provider;
+        AgentService service(provider, settings, repository);
+
+        service.createResponse("before-reset");
+        service.clearContext();
+
+        const auto messages = service.getTurnMessages(std::nullopt);
+        const auto logs = service.getTurnLogs(currentLocalDate());
+        check(messages.turns.size() == 1 && messages.turns.front().input == "before-reset" &&
+                  logs.size() == 1 && logs.front().input == "before-reset",
+              "Resetting context must preserve persisted messages and Provider logs");
+
+        service.createResponse("after-reset");
+        check(provider.requests.at(1).input.size() == 1 &&
+                  provider.requests.at(1).input.front().content == "after-reset",
+              "The first request after a context reset must not replay older turns");
+    }
+
+    {
+        SqliteTurnLogRepository repository(database_path);
+        RecordingProvider provider;
+        AgentService service(provider, settings, repository);
+
+        service.createResponse("after-reopen");
+        const auto& input = provider.requests.front().input;
+        check(input.size() == 3 && input.at(0).content == "after-reset" &&
+                  input.at(1).content == "answer-2" &&
+                  input.at(2).content == "after-reopen",
+              "Reopening the Agent must restore only turns created after the reset boundary");
+        check(service.getTurnMessages(std::nullopt).turns.size() == 3 &&
+                  service.getTurnLogs(currentLocalDate()).size() == 3,
+              "A persisted context boundary must not delete historical turns or logs");
+    }
+}
+
 void testConversationTokenLimit() {
     TemporarySettings file;
     JsonSettingsRepository repository(file.path());
@@ -844,6 +893,8 @@ int main() {
         {"conversation turn limit", testConversationTurnLimit},
         {"persisted conversation restore",
          testPersistedConversationRestoreUsesSuccessfulTurnsAndLimits},
+        {"conversation context reset",
+         testConversationContextResetPreservesHistoryAndPersistsBoundary},
         {"conversation token limit", testConversationTokenLimit},
         {"failed request is not remembered", testFailedRequestDoesNotCreateTurn},
         {"turn log SQLite persistence", testTurnLogSqlitePersistence},

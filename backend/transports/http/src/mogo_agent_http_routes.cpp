@@ -58,6 +58,19 @@ void MoGoAgentHttpRoutes::registerRoutes(hv::HttpService& router) {
             return context->sendJson(Json{{"code", "INTERNAL_ERROR"}});
         }
     });
+    router.Delete("/api/agent/context", [this](const HttpContextPtr& context) {
+        context->response->SetHeader("Cache-Control", "no-store");
+        try {
+            service_.clearContext();
+            return context->sendJson(Json{{"cleared", true}});
+        } catch (const ApplicationError& error) {
+            context->response->status_code = static_cast<http_status>(error.httpStatus());
+            return context->sendJson(Json{{"code", error.code()}});
+        } catch (const std::exception&) {
+            context->response->status_code = HTTP_STATUS_INTERNAL_SERVER_ERROR;
+            return context->sendJson(Json{{"code", "INTERNAL_ERROR"}});
+        }
+    });
     router.GET("/api/agent/settings", [this](const HttpContextPtr& context) {
         context->response->SetHeader("Cache-Control", "no-store");
         try {

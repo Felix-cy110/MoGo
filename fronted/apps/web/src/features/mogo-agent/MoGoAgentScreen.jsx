@@ -34,10 +34,11 @@ export function MoGoAgentScreen({ onBack, onOpenProfile, onOpenSettings, client 
   const [logsLoading, setLogsLoading] = useState(true);
   const [logsLoadFailed, setLogsLoadFailed] = useState(false);
   const [busy, setBusy] = useState(false);
+  const [clearingContext, setClearingContext] = useState(false);
   const [noticeKey, setNoticeKey] = useState(null);
   const selectedLogDateRef = useRef(logDate);
   const language = i18n.resolvedLanguage || i18n.language;
-  const canSend = draft.trim().length > 0 && !busy && !turnHistoryLoading;
+  const canSend = draft.trim().length > 0 && !busy && !clearingContext && !turnHistoryLoading;
 
   useEffect(() => {
     document.title = `${t('mogoAgentTitle')} · ${t('toolboxName')}`;
@@ -88,10 +89,23 @@ export function MoGoAgentScreen({ onBack, onOpenProfile, onOpenSettings, client 
     setLogDate(date);
   };
 
+  const clearContext = async () => {
+    if (clearingContext) return;
+    setClearingContext(true);
+    try {
+      await client.clearContext();
+      setNoticeKey('mogoAgentContextCleared');
+    } catch {
+      setNoticeKey('mogoAgentClearContextFailed');
+    } finally {
+      setClearingContext(false);
+    }
+  };
+
   const send = async event => {
     event.preventDefault();
     const content = draft.trim();
-    if (!content || busy) return;
+    if (!content || busy || clearingContext) return;
     const turnId = crypto.randomUUID();
     const turnDate = formatAgentLogDate();
     appendTurn({
@@ -189,6 +203,8 @@ export function MoGoAgentScreen({ onBack, onOpenProfile, onOpenSettings, client 
           loading={logsLoading}
           loadFailed={logsLoadFailed}
           onRetry={() => loadTurnLogs(logDate)}
+          onClearContext={clearContext}
+          clearingContext={clearingContext}
         />
       </div>
       <NoticeDialog
