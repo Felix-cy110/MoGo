@@ -1,8 +1,10 @@
 #include "mogo/core_shared/error.hpp"
 #include "mogo/core_shared/sqlite_database.hpp"
 #include "mogo/mogo_agent/application/agent_service.hpp"
+#include "mogo/mogo_agent/application/prompt_composer.hpp"
 #include "mogo/mogo_agent/deepseek/deepseek_responses_provider.hpp"
 #include "mogo/mogo_agent/json/json_settings_repository.hpp"
+#include "mogo/mogo_agent/prompts/bundled_prompt_loader.hpp"
 #include "mogo/mogo_agent/sqlite/sqlite_turn_log_repository.hpp"
 
 #include <nlohmann/json.hpp>
@@ -216,6 +218,28 @@ std::string readMigration(const std::string& filename) {
     return content.str();
 }
 
+void testBundledBasePromptComposition() {
+    const auto bundled = loadBundledBasePrompt();
+    const auto system = bundled.find("<!-- prompt-layer: system-base -->");
+    const auto identity = bundled.find("<!-- prompt-layer: agent-identity -->");
+    check(system == 0 && identity != std::string::npos && system < identity,
+          "System base prompt must be the first bundled prompt layer");
+    check(bundled.find("你是 MoGo 中的 personal Agent") != std::string::npos &&
+              bundled.find("你的名称是 MoGo Agent") != std::string::npos,
+          "Bundled prompt must contain the system base and Agent identity files");
+    check(bundled.find("{{userProfile}}") == std::string::npos,
+          "Disabled user context templates must not be sent to the Provider");
+
+    const auto composed = composePromptLayers({
+        {.id = "identity", .order = 200, .content = " identity "},
+        {.id = "system", .order = 100, .content = " system "},
+    });
+    check(composed ==
+              "<!-- prompt-layer: system -->\nsystem\n\n"
+              "<!-- prompt-layer: identity -->\nidentity",
+          "Prompt composition must be deterministic and ordered by manifest order");
+}
+
 void testSettingsPersistenceAndRequests() {
     TemporarySettings file;
     JsonSettingsRepository repository(file.path());
@@ -232,7 +256,8 @@ void testSettingsPersistenceAndRequests() {
 
     JsonSettingsRepository reopened(file.path());
     check(reopened.load().api_key == "secret-key", "API key must survive repository reopening");
-    AgentService reopened_service(provider, reopened, logs);
+    const auto base_prompt = loadBundledBasePrompt();
+    AgentService reopened_service(provider, reopened, logs, base_prompt);
     const auto result = reopened_service.createResponse(" 你好 ");
     check(result.response.id == "response-1" && result.response.text == "回答",
           "Responses output was not parsed");
@@ -252,8 +277,11 @@ void testSettingsPersistenceAndRequests() {
     check(transport.request.url == "https://api.deepseek.com/responses", "Unexpected DeepSeek endpoint");
     check(transport.request.headers.at("Authorization") == "Bearer secret-key",
           "Persisted API key was not used");
+    check(transport.request.body.starts_with("{\"instructions\":"),
+          "System prompt must be serialized before the Provider input");
     check(nlohmann::json::parse(transport.request.body) ==
-              nlohmann::json{{"model", "deepseek-flash"},
+              nlohmann::json{{"instructions", base_prompt},
+                             {"model", "deepseek-flash"},
                              {"input", nlohmann::json::array({
                                  {{"role", "user"}, {"content", "你好"}},
                              })},
@@ -804,6 +832,7 @@ void testTurnMessageCursorPagination() {
 
 int main() {
     const std::vector<std::pair<std::string, std::function<void()>>> tests = {
+        {"bundled base prompt composition", testBundledBasePromptComposition},
         {"settings persistence and requests", testSettingsPersistenceAndRequests},
         {"provider errors", testProviderErrors},
         {"transient provider retries", testTransientProviderRetries},

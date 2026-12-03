@@ -70,10 +70,12 @@ void restoreConversation(ConversationMemory& memory, TurnLogRepository& reposito
 }  // namespace
 
 AgentService::AgentService(ModelProvider& provider, SettingsRepository& settings_repository,
-                           TurnLogRepository& turn_log_repository)
+                           TurnLogRepository& turn_log_repository,
+                           std::string base_instructions)
     : provider_(provider),
       settings_repository_(settings_repository),
       turn_log_repository_(turn_log_repository),
+      base_instructions_(std::move(base_instructions)),
       conversation_memory_(default_token_estimator_) {
     restoreConversation(conversation_memory_, turn_log_repository_,
                         ConversationLimits{}.max_completed_turns);
@@ -81,10 +83,12 @@ AgentService::AgentService(ModelProvider& provider, SettingsRepository& settings
 
 AgentService::AgentService(ModelProvider& provider, SettingsRepository& settings_repository,
                            TurnLogRepository& turn_log_repository,
-                           TokenEstimator& token_estimator, ConversationLimits limits)
+                           TokenEstimator& token_estimator, ConversationLimits limits,
+                           std::string base_instructions)
     : provider_(provider),
       settings_repository_(settings_repository),
       turn_log_repository_(turn_log_repository),
+      base_instructions_(std::move(base_instructions)),
       conversation_memory_(token_estimator, limits) {
     restoreConversation(conversation_memory_, turn_log_repository_, limits.max_completed_turns);
 }
@@ -151,6 +155,7 @@ AgentRunResult AgentService::createResponseInternal(std::string input,
     try {
         ResponseRequest provider_request{
             .api_key = std::move(settings.api_key),
+            .instructions = base_instructions_,
             .input = conversation_memory_.prepare(input),
         };
         provider_result = on_delta

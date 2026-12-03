@@ -107,12 +107,20 @@ int main() {
                   "Native Agent response must expose Provider performance metrics");
             check(transport_view->request.headers.at("Authorization") == "Bearer secret-key",
                   "Native Agent did not use saved authorization");
-            check(Json::parse(transport_view->request.body) ==
-                      Json{{"model", "deepseek-flash"},
-                           {"input", Json::array({
-                               {{"role", "user"}, {"content", "你好"}},
-                           })},
-                           {"stream", false}},
+            const auto request_body = Json::parse(transport_view->request.body);
+            const auto instructions = request_body.at("instructions").get<std::string>();
+            check(transport_view->request.body.starts_with("{\"instructions\":"),
+                  "Native Agent system prompt must precede the Provider input");
+            check(instructions.find("<!-- prompt-layer: system-base -->") == 0 &&
+                      instructions.find("<!-- prompt-layer: agent-identity -->") !=
+                          std::string::npos &&
+                      instructions.find("{{userProfile}}") == std::string::npos,
+                  "Native Agent must use the enabled bundled prompt layers");
+            check(request_body.at("model") == "deepseek-flash" &&
+                      request_body.at("input") == Json::array({
+                          {{"role", "user"}, {"content", "你好"}},
+                      }) &&
+                      request_body.at("stream") == false,
                   "Native Agent request body mismatch");
 
             const auto second_response = execute(core, "agent.createResponse", {{"input", "再问"}});
