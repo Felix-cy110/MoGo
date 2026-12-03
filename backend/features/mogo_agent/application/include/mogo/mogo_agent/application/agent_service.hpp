@@ -22,6 +22,7 @@ public:
     AgentSettingsStatus saveSettings(AgentSettings settings);
     std::vector<AgentTurnLog> getTurnLogs(const std::string& date);
     AgentTurnPage getTurnMessages(const std::optional<std::string>& cursor);
+    void clearContext();
     AgentRunResult createResponse(std::string input);
     AgentRunResult createResponseStream(std::string input, const ResponseDeltaHandler& on_delta);
 

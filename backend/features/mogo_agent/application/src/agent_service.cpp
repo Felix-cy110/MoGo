@@ -118,6 +118,13 @@ AgentTurnPage AgentService::getTurnMessages(const std::optional<std::string>& cu
     return turn_log_repository_.listPage(parseTurnCursor(cursor), page_size);
 }
 
+void AgentService::clearContext() {
+    // Serialize the reset with Provider calls so the persisted boundary and in-memory state agree.
+    const std::scoped_lock lock(conversation_mutex_);
+    turn_log_repository_.resetConversationContext();
+    conversation_memory_.clear();
+}
+
 AgentRunResult AgentService::createResponse(std::string input) {
     return createResponseInternal(std::move(input), nullptr);
 }

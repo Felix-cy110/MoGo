@@ -14,6 +14,7 @@ class TurnLogRepository {
 public:
     virtual ~TurnLogRepository() = default;
     virtual void appendAsync(AgentTurnLogDraft draft) = 0;
+    virtual void resetConversationContext() = 0;
     virtual std::vector<ConversationTurn> listRecentCompletedTurns(std::size_t limit) = 0;
     virtual std::vector<AgentTurnLog> listByDate(const std::string& date) = 0;
     virtual AgentTurnPage listPage(std::optional<std::int64_t> before_id,

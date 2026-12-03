@@ -47,6 +47,10 @@ void ConversationMemory::record(std::string user_input, const AgentResponse& res
     while (turns_.size() > limits_.max_completed_turns) turns_.pop_front();
 }
 
+void ConversationMemory::clear() noexcept {
+    turns_.clear();
+}
+
 std::vector<AgentMessage> ConversationMemory::assemble(const std::string& current_input) const {
     std::vector<AgentMessage> messages;
     messages.reserve(turns_.size() * 2 + 1);

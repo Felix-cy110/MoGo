@@ -1,5 +1,5 @@
 import React, { useEffect, useId, useRef, useState } from 'react';
-import { ChevronDown, LoaderCircle, RefreshCw } from 'lucide-react';
+import { ChevronDown, Eraser, LoaderCircle, RefreshCw } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import {
   formatJsonForDisplay,
@@ -86,6 +86,8 @@ export function AgentTurnLog({
   loading,
   loadFailed,
   onRetry,
+  onClearContext,
+  clearingContext,
 }) {
   const { t } = useTranslation();
   const scrollRef = useRef(null);
@@ -117,6 +119,19 @@ export function AgentTurnLog({
           </label>
         </div>
         <div className="ml-auto flex flex-wrap items-center justify-end gap-x-3 gap-y-2">
+          <button
+            type="button"
+            className="inline-flex h-7 shrink-0 items-center gap-1.5 rounded border border-slate-300 bg-white px-2 text-xs text-slate-700 transition hover:border-slate-400 hover:text-slate-950 disabled:cursor-not-allowed disabled:opacity-50 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300 dark:hover:border-slate-600 dark:hover:text-white"
+            onClick={onClearContext}
+            disabled={clearingContext}
+          >
+            {clearingContext ? (
+              <LoaderCircle className="animate-spin" size={13} aria-hidden="true" />
+            ) : (
+              <Eraser size={13} aria-hidden="true" />
+            )}
+            <span>{t('mogoAgentClearContext')}</span>
+          </button>
           <label className="inline-flex cursor-pointer items-center gap-1.5 text-xs text-slate-600 dark:text-slate-300">
             <input
               type="checkbox"

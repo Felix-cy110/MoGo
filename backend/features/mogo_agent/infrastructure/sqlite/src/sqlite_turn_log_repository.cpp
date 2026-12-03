@@ -239,6 +239,16 @@ void SqliteTurnLogRepository::waitForPendingWrites() {
     }
 }
 
+void SqliteTurnLogRepository::resetConversationContext() {
+    waitForPendingWrites();
+    std::lock_guard lock(database_mutex_);
+    database_.execute(R"SQL(
+UPDATE mogo_agent_conversation_state
+SET reset_after_turn_id = COALESCE((SELECT MAX(id) FROM mogo_agent_turn_logs), 0)
+WHERE singleton_id = 1
+)SQL");
+}
+
 std::vector<ConversationTurn> SqliteTurnLogRepository::listRecentCompletedTurns(
     std::size_t limit) {
     if (limit == 0 || limit >= static_cast<std::size_t>(std::numeric_limits<int>::max())) {
@@ -250,6 +260,12 @@ std::vector<ConversationTurn> SqliteTurnLogRepository::listRecentCompletedTurns(
 SELECT input, output
 FROM mogo_agent_turn_logs
 WHERE status = 'completed'
+  AND id > COALESCE(
+      (SELECT reset_after_turn_id
+       FROM mogo_agent_conversation_state
+       WHERE singleton_id = 1),
+      0
+  )
 ORDER BY id DESC
 LIMIT ?
 )SQL");
