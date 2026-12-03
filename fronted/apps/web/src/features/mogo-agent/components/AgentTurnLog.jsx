@@ -2,11 +2,11 @@ import React, { useEffect, useId, useRef, useState } from 'react';
 import { ChevronDown, Eraser, LoaderCircle, RefreshCw } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import {
-  formatJsonForDisplay,
   formatPerformanceJsonForDisplay,
   mogoAgentErrorKey,
 } from '@mogo/mogo-agent-core';
 import { selectVisibleAgentLogTurns } from '@mogo/mogo-agent-react';
+import { ProviderJson } from './ProviderJson';
 
 function ProviderTurnLog({
   title,
@@ -17,6 +17,8 @@ function ProviderTurnLog({
   requestLabel,
   responseLabel,
   performanceLabel,
+  expandInstructionsLabel,
+  collapseInstructionsLabel,
 }) {
   const [isExpanded, setIsExpanded] = useState(true);
   const contentId = useId();
@@ -51,7 +53,11 @@ function ProviderTurnLog({
                 {requestLabel}
               </dt>
               <dd className="mt-1 overflow-x-auto">
-                <pre className="whitespace-pre-wrap break-words font-mono text-xs leading-5 text-slate-800 dark:text-slate-200">{formatJsonForDisplay(requestJson)}</pre>
+                <ProviderJson
+                  rawJson={requestJson}
+                  expandInstructionsLabel={expandInstructionsLabel}
+                  collapseInstructionsLabel={collapseInstructionsLabel}
+                />
               </dd>
             </div>
             <div>
@@ -59,7 +65,11 @@ function ProviderTurnLog({
                 {responseLabel}
               </dt>
               <dd className="mt-1 overflow-x-auto">
-                <pre className="whitespace-pre-wrap break-words font-mono text-xs leading-5 text-slate-800 dark:text-slate-200">{formatJsonForDisplay(responseJson)}</pre>
+                <ProviderJson
+                  rawJson={responseJson}
+                  expandInstructionsLabel={expandInstructionsLabel}
+                  collapseInstructionsLabel={collapseInstructionsLabel}
+                />
               </dd>
             </div>
             {showPerformance && performance && (
@@ -192,6 +202,8 @@ export function AgentTurnLog({
                   requestLabel={t('mogoAgentLogRequest')}
                   responseLabel={t('mogoAgentLogResponse')}
                   performanceLabel={t('mogoAgentLogPerformance')}
+                  expandInstructionsLabel={t('mogoAgentLogExpandInstructions')}
+                  collapseInstructionsLabel={t('mogoAgentLogCollapseInstructions')}
                 />
               ));
             }

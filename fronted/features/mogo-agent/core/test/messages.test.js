@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
   createMoGoAgentApi,
+  extractJsonStringFieldForDisplay,
   formatAgentLogDate,
   formatJsonForDisplay,
   formatPerformanceJsonForDisplay,
@@ -24,6 +25,42 @@ test('formats Provider JSON for logs without discarding invalid raw content', ()
     ].join('\n'),
   );
   assert.equal(formatJsonForDisplay('{invalid json'), '{invalid json');
+});
+
+test('extracts a multiline instructions field without changing the remaining request JSON', () => {
+  assert.deepEqual(
+    extractJsonStringFieldForDisplay(
+      '{"instructions":"# System\\n\\nBe direct.","model":"deepseek-flash","stream":true}',
+      'instructions',
+    ),
+    {
+      value: '# System\n\nBe direct.',
+      fieldsBefore: '',
+      fieldsAfter: [
+        '  "model": "deepseek-flash",',
+        '  "stream": true',
+      ].join('\n'),
+    },
+  );
+  assert.equal(
+    extractJsonStringFieldForDisplay('{invalid json', 'instructions'),
+    null,
+  );
+  assert.equal(
+    extractJsonStringFieldForDisplay('{"instructions":[]}', 'instructions'),
+    null,
+  );
+  assert.deepEqual(
+    extractJsonStringFieldForDisplay(
+      '{"id":"response-1","instructions":"System","status":"completed"}',
+      'instructions',
+    ),
+    {
+      value: 'System',
+      fieldsBefore: '  "id": "response-1"',
+      fieldsAfter: '  "status": "completed"',
+    },
+  );
 });
 
 test('formats cache hit rates with two decimal places in performance logs', () => {
