@@ -21,6 +21,7 @@ public:
     void execute();
 
     [[nodiscard]] std::int64_t integer(int column) const;
+    [[nodiscard]] std::optional<std::int64_t> optionalInteger(int column) const;
     [[nodiscard]] int intValue(int column) const;
     [[nodiscard]] std::string text(int column) const;
     [[nodiscard]] std::optional<std::string> optionalText(int column) const;

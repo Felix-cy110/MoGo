@@ -170,6 +170,15 @@ mogo_agent/
 - 左侧历史游标只表示“早于哪个已持久化 Turn”，不属于 Agent 状态，也不构成 session。Provider 原始 JSON 不进入左侧分页响应，避免历史消息查询携带无关的大体积日志。
 - 后台日志写入失败不得把已经成功的模型响应改成失败。查询日志时应暴露存储错误，前端保留重试入口；Provider 原始错误也不得被日志写入错误覆盖。
 
+## Provider Turn 性能数据
+
+- 性能数据属于单个原子 `ProviderTurn`，独立于 Provider 原始请求和响应 JSON；禁止向 `requestJson` 或 `responseJson` 注入本地埋点字段。
+- 对外统一序列化为 `performance.TTFT` 和 `performance.TTLT`，单位均为毫秒。旧日志或无法采集的记录使用 `performance: null`，不得用 `0` 伪造缺失数据。
+- TTFT 从一次 application 层 Provider 调用开始计时，到首个非空 `response.output_text.delta` 可观察时结束；TTLT 使用同一起点，到最后一个非空文本增量可观察时结束。
+- 流式响应没有文本 delta、仅能从最终完整响应取得文本时，TTFT 与 TTLT 都回退为完整响应可观察时间。非流式响应无法观察 token 边界，两个指标都使用完整响应可解析的客户端时间。
+- 计时必须使用单调时钟，避免设备系统时间调整产生负数；需要满足 `TTFT >= 0` 且 `TTLT >= TTFT`。内部重试属于同一次 Provider Turn，计时包含重试和退避带来的总等待时间。
+- Web 日志默认不展示性能数据。用户开启“显示性能数据”后，才在对应 Provider Turn 中以红色 JSON 展示；该开关只控制显示，不改变采集和持久化。
+
 ## 安全与隐私
 
 - API Key 仅用于调用用户选择的官方模型端点，不得传给普通工具、Skill 文件、日志系统或前端模型请求参数。

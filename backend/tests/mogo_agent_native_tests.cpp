@@ -4,6 +4,7 @@
 
 #include <algorithm>
 #include <chrono>
+#include <cstdint>
 #include <ctime>
 #include <filesystem>
 #include <iomanip>
@@ -91,6 +92,13 @@ int main() {
                       provider_turns.at(0).at("responseJson") ==
                           R"({"id":"response-1","output_text":"后端回答"})",
                   "Native Agent response must expose the raw Provider turn");
+            const auto& performance = provider_turns.at(0).at("performance");
+            check(performance.is_object() && performance.at("TTFT").is_number_integer() &&
+                      performance.at("TTLT").is_number_integer() &&
+                      performance.at("TTFT").get<std::int64_t>() >= 0 &&
+                      performance.at("TTLT").get<std::int64_t>() >=
+                          performance.at("TTFT").get<std::int64_t>(),
+                  "Native Agent response must expose Provider performance metrics");
             check(transport_view->request.headers.at("Authorization") == "Bearer secret-key",
                   "Native Agent did not use saved authorization");
             check(Json::parse(transport_view->request.body) ==
@@ -119,7 +127,8 @@ int main() {
                 core, "agent.getTurnLogs", {{"date", currentLocalDate()}}).at("data");
             check(logs.size() == 2 && logs.at(0).at("input") == "你好" &&
                       logs.at(1).at("input") == "再问" &&
-                      logs.at(1).at("providerTurns").size() == 1,
+                      logs.at(1).at("providerTurns").size() == 1 &&
+                      logs.at(1).at("providerTurns").at(0).at("performance").is_object(),
                   "Native Agent must query persisted turn logs by local date");
             const auto messages = execute(
                 core, "agent.getTurnMessages", {{"cursor", nullptr}}).at("data");

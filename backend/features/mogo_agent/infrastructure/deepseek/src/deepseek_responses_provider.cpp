@@ -16,6 +16,7 @@ namespace {
 
 using Json = nlohmann::json;
 using core_shared::ApplicationError;
+using PerformanceClock = std::chrono::steady_clock;
 
 std::string trim(std::string value) {
     const auto visible = [](unsigned char character) { return !std::isspace(character); };
@@ -117,6 +118,20 @@ ApplicationError responseError(int status) {
     }
 }
 
+ProviderPerformance performanceBetween(
+    PerformanceClock::time_point started_at,
+    PerformanceClock::time_point first_output_at,
+    PerformanceClock::time_point last_output_at) {
+    const auto elapsed = [started_at](PerformanceClock::time_point observed_at) {
+        return std::chrono::duration_cast<std::chrono::milliseconds>(observed_at - started_at)
+            .count();
+    };
+    return {
+        .ttft_ms = elapsed(first_output_at),
+        .ttlt_ms = elapsed(last_output_at),
+    };
+}
+
 }  // namespace
 
 DeepSeekResponsesProvider::DeepSeekResponsesProvider(HttpTransport& transport, DeepSeekSettings settings)
@@ -124,6 +139,7 @@ DeepSeekResponsesProvider::DeepSeekResponsesProvider(HttpTransport& transport, D
 
 ProviderCallResult DeepSeekResponsesProvider::createResponse(const ResponseRequest& request) {
     const auto http_request = makeRequest(request, settings_, false);
+    const auto started_at = PerformanceClock::now();
 
     HttpResponse response;
     const auto max_attempts = std::max(1, settings_.max_attempts);
@@ -154,6 +170,7 @@ ProviderCallResult DeepSeekResponsesProvider::createResponse(const ResponseReque
     if (text.empty()) {
         throw ApplicationError(502, "MOGO_AGENT_EMPTY_RESPONSE", "DeepSeek returned no output text");
     }
+    const auto response_observed_at = PerformanceClock::now();
 
     std::optional<std::string> id;
     if (body.contains("id") && body.at("id").is_string()) id = body.at("id").get<std::string>();
@@ -162,17 +179,22 @@ ProviderCallResult DeepSeekResponsesProvider::createResponse(const ResponseReque
         .turn = {
             .request_json = http_request.body,
             .response_json = response.body,
+            .performance = performanceBetween(
+                started_at, response_observed_at, response_observed_at),
         },
     };
 }
 
 ProviderCallResult DeepSeekResponsesProvider::createResponseStream(
     const ResponseRequest& request, const ResponseDeltaHandler& on_delta) {
+    const auto started_at = PerformanceClock::now();
     const auto max_attempts = std::max(1, settings_.max_attempts);
     for (int attempt = 0; attempt < max_attempts; ++attempt) {
         const auto http_request = makeRequest(request, settings_, true);
         std::string text;
         std::optional<std::string> id;
+        std::optional<PerformanceClock::time_point> first_output_at;
+        std::optional<PerformanceClock::time_point> last_output_at;
         Json completed_response = Json::object();
         bool has_completed_response = false;
         SseDecoder decoder([&](const SseEvent& event) {
@@ -201,14 +223,27 @@ ProviderCallResult DeepSeekResponsesProvider::createResponseStream(
                 body.contains("delta") && body.at("delta").is_string()) {
                 const auto delta = body.at("delta").get<std::string>();
                 text += delta;
-                if (on_delta && !delta.empty()) on_delta(delta);
+                if (!delta.empty()) {
+                    const auto observed_at = PerformanceClock::now();
+                    if (!first_output_at) first_output_at = observed_at;
+                    last_output_at = observed_at;
+                    if (on_delta) on_delta(delta);
+                }
             }
             if (event_type == "response.completed" && body.contains("response") &&
                 body.at("response").is_object()) {
                 completed_response = body.at("response");
                 has_completed_response = true;
                 const auto completed_text = outputText(completed_response);
-                if (!completed_text.empty()) text = completed_text;
+                if (!completed_text.empty()) {
+                    const auto final_text_changed = completed_text != text;
+                    text = completed_text;
+                    if (!first_output_at || final_text_changed) {
+                        const auto observed_at = PerformanceClock::now();
+                        if (!first_output_at) first_output_at = observed_at;
+                        last_output_at = observed_at;
+                    }
+                }
             }
         });
 
@@ -244,12 +279,17 @@ ProviderCallResult DeepSeekResponsesProvider::createResponseStream(
             throw ApplicationError(502, "MOGO_AGENT_REQUEST_FAILED",
                                    "DeepSeek returned no completed streaming response");
         }
+        const auto fallback_observed_at = PerformanceClock::now();
+        const auto first_observed_at = first_output_at.value_or(fallback_observed_at);
+        const auto last_observed_at = last_output_at.value_or(first_observed_at);
 
         return {
             .response = {.id = std::move(id), .text = std::move(text)},
             .turn = {
                 .request_json = http_request.body,
                 .response_json = completed_response.dump(),
+                .performance = performanceBetween(
+                    started_at, first_observed_at, last_observed_at),
             },
         };
     }

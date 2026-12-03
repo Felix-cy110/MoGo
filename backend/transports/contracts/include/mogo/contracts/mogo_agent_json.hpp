@@ -30,13 +30,26 @@ Json settingsJson(const ::mogo::mogo_agent::AgentSettingsStatus& status) {
 }
 
 template <typename Json>
+Json providerTurnJson(const ::mogo::mogo_agent::ProviderTurn& turn) {
+    Json performance = nullptr;
+    if (turn.performance) {
+        performance = {
+            {"TTFT", turn.performance->ttft_ms},
+            {"TTLT", turn.performance->ttlt_ms},
+        };
+    }
+    return {
+        {"requestJson", turn.request_json},
+        {"responseJson", turn.response_json},
+        {"performance", std::move(performance)},
+    };
+}
+
+template <typename Json>
 Json responseJson(const ::mogo::mogo_agent::AgentRunResult& result) {
     auto provider_turns = Json::array();
     for (const auto& turn : result.provider_turns) {
-        provider_turns.push_back({
-            {"requestJson", turn.request_json},
-            {"responseJson", turn.response_json},
-        });
+        provider_turns.push_back(providerTurnJson<Json>(turn));
     }
     return {
         {"id", result.response.id ? Json(*result.response.id) : Json(nullptr)},
@@ -49,10 +62,7 @@ template <typename Json>
 Json turnLogJson(const ::mogo::mogo_agent::AgentTurnLog& log) {
     auto provider_turns = Json::array();
     for (const auto& turn : log.provider_turns) {
-        provider_turns.push_back({
-            {"requestJson", turn.request_json},
-            {"responseJson", turn.response_json},
-        });
+        provider_turns.push_back(providerTurnJson<Json>(turn));
     }
     return {
         {"id", log.id},

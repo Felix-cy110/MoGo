@@ -201,6 +201,16 @@ void writeFixture(const std::filesystem::path& path, const std::string& content)
     output << content;
 }
 
+std::string readMigration(const std::string& filename) {
+    const auto path = std::filesystem::path(__FILE__).parent_path().parent_path() /
+        "database/migrations" / filename;
+    std::ifstream input(path, std::ios::binary);
+    std::ostringstream content;
+    content << input.rdbuf();
+    if (!input || content.str().empty()) throw std::runtime_error("Unable to read migration fixture");
+    return content.str();
+}
+
 void testSettingsPersistenceAndRequests() {
     TemporarySettings file;
     JsonSettingsRepository repository(file.path());
@@ -225,6 +235,11 @@ void testSettingsPersistenceAndRequests() {
               result.provider_turns.front().request_json == transport.request.body &&
               result.provider_turns.front().response_json == transport.response.body,
           "Service response must expose the raw first Provider turn");
+    check(result.provider_turns.front().performance &&
+              result.provider_turns.front().performance->ttft_ms >= 0 &&
+              result.provider_turns.front().performance->ttlt_ms ==
+                  result.provider_turns.front().performance->ttft_ms,
+          "A non-streaming Provider turn must expose one observable latency for TTFT and TTLT");
     check(transport.request.url == "https://api.deepseek.com/responses", "Unexpected DeepSeek endpoint");
     check(transport.request.headers.at("Authorization") == "Bearer secret-key",
           "Persisted API key was not used");
@@ -358,6 +373,11 @@ void testStreamingProviderResponse() {
           "Provider log must retain the final completed response object");
     check(!final_response.contains("type") && !final_response.contains("delta"),
           "Provider log must not include SSE event envelopes or intermediate deltas");
+    check(result.provider_turns.at(0).performance &&
+              result.provider_turns.at(0).performance->ttft_ms >= 0 &&
+              result.provider_turns.at(0).performance->ttlt_ms >=
+                  result.provider_turns.at(0).performance->ttft_ms,
+          "Streaming Provider performance must preserve TTFT and TTLT ordering");
 
     transport.response = {.status = 200, .body = R"({"id":"response-next","output_text":"继续回答"})"};
     service.createResponse("继续");
@@ -387,6 +407,23 @@ void testStreamingFailureDoesNotCreateTurn() {
     const auto input = nlohmann::json::parse(transport.request.body).at("input");
     check(input.size() == 1 && input.at(0).at("content") == "下一题",
           "An incomplete stream must not be committed to short-term memory");
+}
+
+void testStreamingPerformanceFallsBackToCompletedResponse() {
+    FakeHttpTransport transport;
+    transport.stream_chunks = {
+        "event: response.completed\ndata: {\"type\":\"response.completed\",\"response\":{\"id\":\"response-stream\",\"status\":\"completed\",\"output_text\":\"完整回答\"}}\n\n",
+    };
+    DeepSeekResponsesProvider provider(transport);
+    const ResponseRequest request{
+        .api_key = "key",
+        .input = {{.role = AgentMessageRole::user, .content = "test"}},
+    };
+
+    const auto result = provider.createResponseStream(request, [](std::string_view) {});
+    check(result.response.text == "完整回答" && result.turn.performance &&
+              result.turn.performance->ttft_ms == result.turn.performance->ttlt_ms,
+          "A completed response without deltas must use one fallback observation time");
 }
 
 void testCorruptAndFutureSettings() {
@@ -570,7 +607,11 @@ void testTurnLogSqlitePersistence() {
             .response_id = "response-1",
             .status = AgentTurnLogStatus::completed,
             .provider_turns = {
-                {.request_json = R"({"step":1})", .response_json = R"({"result":1})"},
+                {
+                    .request_json = R"({"step":1})",
+                    .response_json = R"({"result":1})",
+                    .performance = ProviderPerformance{.ttft_ms = 12, .ttlt_ms = 34},
+                },
                 {.request_json = R"({"step":2})", .response_json = R"({"result":2})"},
             },
         });
@@ -589,7 +630,11 @@ void testTurnLogSqlitePersistence() {
               logs.front().response_id == "response-1" &&
               logs.front().provider_turns.size() == 2 &&
               logs.front().provider_turns[0].request_json == R"({"step":1})" &&
-              logs.front().provider_turns[1].request_json == R"({"step":2})",
+              logs.front().provider_turns[0].performance &&
+              logs.front().provider_turns[0].performance->ttft_ms == 12 &&
+              logs.front().provider_turns[0].performance->ttlt_ms == 34 &&
+              logs.front().provider_turns[1].request_json == R"({"step":2})" &&
+              !logs.front().provider_turns[1].performance,
           "Provider turns must retain their order under the parent Agent turn");
     check(logs.back().status == AgentTurnLogStatus::failed &&
               logs.back().error_code == "MOGO_AGENT_REQUEST_FAILED",
@@ -609,6 +654,51 @@ void testTurnLogSqlitePersistence() {
               provider.requests.front().input.at(1).content == "回答" &&
               provider.requests.front().input.at(2).content == "继续",
           "A reopened Agent service must restore the single conversation from completed SQLite turns");
+}
+
+void testProviderPerformanceMigration() {
+    TemporarySettings file;
+    const auto database_path = (file.directory / "legacy-mogo.db").string();
+    const auto log_date = currentLocalDate();
+    {
+        mogo::core_shared::SqliteDatabase database(database_path);
+        database.execute(readMigration("V005__mogo_agent_turn_logs.sql"));
+        database.execute(
+            "INSERT INTO mogo_agent_turn_logs "
+            "(id, input, output, status, created_at, log_date) VALUES "
+            "(1, 'legacy', 'answer', 'completed', '2026-01-01T00:00:00.000Z', '" +
+            log_date + "')");
+        database.execute(
+            "INSERT INTO mogo_agent_provider_turn_logs "
+            "(agent_turn_id, sequence_number, request_json, response_json) VALUES "
+            "(1, 0, '{}', '{}')");
+    }
+
+    {
+        SqliteTurnLogRepository repository(database_path);
+        const auto legacy_logs = repository.listByDate(log_date);
+        check(legacy_logs.size() == 1 && legacy_logs.front().provider_turns.size() == 1 &&
+                  !legacy_logs.front().provider_turns.front().performance,
+              "Legacy Provider turns must remain readable without invented performance data");
+        repository.appendAsync({
+            .input = "measured",
+            .output = "answer",
+            .status = AgentTurnLogStatus::completed,
+            .provider_turns = {{
+                .request_json = R"({"step":1})",
+                .response_json = R"({"result":1})",
+                .performance = ProviderPerformance{.ttft_ms = 7, .ttlt_ms = 19},
+            }},
+        });
+    }
+
+    SqliteTurnLogRepository reopened(database_path);
+    const auto migrated_logs = reopened.listByDate(log_date);
+    check(migrated_logs.size() == 2 && migrated_logs.back().provider_turns.size() == 1 &&
+              migrated_logs.back().provider_turns.front().performance &&
+              migrated_logs.back().provider_turns.front().performance->ttft_ms == 7 &&
+              migrated_logs.back().provider_turns.front().performance->ttlt_ms == 19,
+          "The V005 schema must migrate before persisting Provider performance metrics");
 }
 
 void testTurnLogWritesDoNotBlockAgentPath() {
@@ -685,6 +775,7 @@ int main() {
         {"provider errors", testProviderErrors},
         {"transient provider retries", testTransientProviderRetries},
         {"streaming provider response", testStreamingProviderResponse},
+        {"streaming performance fallback", testStreamingPerformanceFallsBackToCompletedResponse},
         {"streaming failure is not remembered", testStreamingFailureDoesNotCreateTurn},
         {"corrupt and future settings", testCorruptAndFutureSettings},
         {"failed settings write", testFailedWrite},
@@ -694,6 +785,7 @@ int main() {
         {"conversation token limit", testConversationTokenLimit},
         {"failed request is not remembered", testFailedRequestDoesNotCreateTurn},
         {"turn log SQLite persistence", testTurnLogSqlitePersistence},
+        {"Provider performance migration", testProviderPerformanceMigration},
         {"turn log writes do not block Agent path", testTurnLogWritesDoNotBlockAgentPath},
         {"turn message cursor pagination", testTurnMessageCursorPagination},
     };

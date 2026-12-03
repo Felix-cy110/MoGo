@@ -22,3 +22,5 @@
 [PRODUCT_DESIGN.md](PRODUCT_DESIGN.md)。
 
 MoGo Agent 不提供多 Session 管理，所有成功 Turn 属于唯一的全局连续会话。运行时从 SQLite 恢复最近的成功 Turn，并在进程内按 FIFO 维护上下文；同一份完整 Turn 历史支持左侧消息按 5 条游标分页，Provider 子日志支持右侧按设备本地日期筛选。写入由后台队列串行执行，不阻塞 Provider 响应主链路。
+
+每个 Provider Turn 还会独立记录毫秒级 `TTFT` 与 `TTLT`。性能数据不修改 Provider 原始 JSON，并随 Turn 写入 SQLite；旧日志保持为空，由 Web 端的显式开关控制是否以红色展示。
