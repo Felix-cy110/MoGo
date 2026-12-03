@@ -62,12 +62,19 @@ export function MoGoAgentScreen({ onBack, onOpenProfile, onOpenSettings, client 
       if (syncTurnId) {
         updateTurn(syncTurnId, { logSynced: true });
       }
+      return true;
     } catch {
       if (!background && selectedLogDateRef.current === date) setLogsLoadFailed(true);
+      return false;
     } finally {
       if (!background && selectedLogDateRef.current === date) setLogsLoading(false);
     }
   }, [client, updateTurn]);
+
+  const syncCompletedTurn = useCallback(async (turnId, turnDate) => {
+    const synced = await loadTurnLogs(turnDate, { syncTurnId: turnId, background: true });
+    if (synced) await refreshLatestTurns();
+  }, [loadTurnLogs, refreshLatestTurns]);
 
   useEffect(() => {
     loadTurnLogs(logDate);
@@ -111,14 +118,12 @@ export function MoGoAgentScreen({ onBack, onOpenProfile, onOpenSettings, client 
         output: response.text,
         status: 'complete',
       });
-      loadTurnLogs(turnDate, { syncTurnId: turnId, background: true });
-      refreshLatestTurns();
+      void syncCompletedTurn(turnId, turnDate);
     } catch (error) {
       const errorKey = mogoAgentErrorKey(error);
       updateTurn(turnId, { errorKey, status: 'error' });
       setNoticeKey(errorKey);
-      loadTurnLogs(turnDate, { syncTurnId: turnId, background: true });
-      refreshLatestTurns();
+      void syncCompletedTurn(turnId, turnDate);
     } finally {
       setBusy(false);
     }

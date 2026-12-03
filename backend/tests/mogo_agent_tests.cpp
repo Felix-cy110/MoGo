@@ -68,6 +68,7 @@ public:
     HttpRequest request;
     bool fail{};
     int post_count{};
+    std::size_t stream_chunks_consumed{};
 
     HttpResponse post(const HttpRequest& value) override {
         ++post_count;
@@ -87,9 +88,11 @@ public:
         request = value;
         if (fail) throw std::runtime_error("network failed");
         stream_response.body.clear();
+        stream_chunks_consumed = 0;
         for (const auto& chunk : stream_chunks) {
+            ++stream_chunks_consumed;
             stream_response.body += chunk;
-            on_body(chunk);
+            if (on_body(chunk) == HttpStreamAction::complete) break;
         }
         return stream_response;
     }
@@ -358,6 +361,7 @@ void testStreamingProviderResponse() {
         "event: response.output_text.delta\ndata: {\"type\":\"response.output_text.delta\",\"delta\":\"你",
         "好\"}\n\nevent: response.output_text.delta\ndata: {\"type\":\"response.output_text.delta\",\"delta\":\"！\"}\n\n",
         "event: response.completed\ndata: {\"type\":\"response.completed\",\"response\":{\"id\":\"response-stream\",\"status\":\"completed\",\"output_text\":\"你好！\",\"usage\":{\"input_tokens\":80,\"input_tokens_details\":{\"cached_tokens\":20}}}}\n\n",
+        "event: response.failed\ndata: {\"type\":\"response.failed\"}\n\n",
     };
     DeepSeekResponsesProvider provider(transport);
     InMemoryTurnLogRepository logs;
@@ -370,6 +374,8 @@ void testStreamingProviderResponse() {
 
     check(deltas == std::vector<std::string>({"你好", "！"}),
           "Streaming response must publish text deltas in order");
+    check(transport.stream_chunks_consumed + 1 == transport.stream_chunks.size(),
+          "Streaming response must stop reading after the completed event");
     check(result.response.id == "response-stream" && result.response.text == "你好！",
           "Streaming response must return the completed response");
     const auto request_json = nlohmann::json::parse(result.provider_turns.at(0).request_json);
