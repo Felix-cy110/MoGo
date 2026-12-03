@@ -169,6 +169,7 @@ mogo_agent/
 - 流式 Provider 返回 `response.completed` 后应立即结束当前业务等待，并优先用内存中的最终 Provider JSON 更新右侧日志；SQLite 全量日志查询和左侧历史刷新只能在后台完成，不得延迟当前 Turn 的最终日志展示。
 - 左侧 Turn Message 与右侧 Provider 日志复用同一份 Agent Turn 持久化数据，不得另建前端本地历史或重复存储。左侧查询不按日期分区，首次返回最新 5 个 Turn，之后使用基于单调递增 Turn ID 的 keyset 游标每次向前读取 5 个；禁止使用 offset 分页。
 - 左侧历史游标只表示“早于哪个已持久化 Turn”，不属于 Agent 状态，也不构成 session。Provider 原始 JSON 不进入左侧分页响应，避免历史消息查询携带无关的大体积日志。
+- Web 端展示 Provider 原始请求和最终响应 JSON 时，不得修改持久化内容；字符串类型的顶层 `instructions` 字段应保持原字段顺序并支持独立展开、收起。展开后按原始换行展示提示词正文，只有可交互的 `instructions` 字段名和折叠图标使用绿色。
 - 后台日志写入失败不得把已经成功的模型响应改成失败。查询日志时应暴露存储错误，前端保留重试入口；Provider 原始错误也不得被日志写入错误覆盖。
 
 ## Provider Turn 性能数据
