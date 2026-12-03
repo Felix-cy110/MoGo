@@ -1,7 +1,11 @@
 import React, { useEffect, useId, useRef, useState } from 'react';
 import { ChevronDown, LoaderCircle, RefreshCw } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
-import { formatJsonForDisplay, mogoAgentErrorKey } from '@mogo/mogo-agent-core';
+import {
+  formatJsonForDisplay,
+  formatPerformanceJsonForDisplay,
+  mogoAgentErrorKey,
+} from '@mogo/mogo-agent-core';
 import { selectVisibleAgentLogTurns } from '@mogo/mogo-agent-react';
 
 function ProviderTurnLog({
@@ -64,7 +68,7 @@ function ProviderTurnLog({
                   {performanceLabel}
                 </dt>
                 <dd className="mt-1 overflow-x-auto">
-                  <pre className="whitespace-pre-wrap break-words font-mono text-xs font-semibold leading-5 text-red-700 dark:text-red-300">{formatJsonForDisplay(JSON.stringify(performance))}</pre>
+                  <pre className="whitespace-pre-wrap break-words font-mono text-xs font-semibold leading-5 text-red-700 dark:text-red-300">{formatPerformanceJsonForDisplay(performance)}</pre>
                 </dd>
               </div>
             )}
