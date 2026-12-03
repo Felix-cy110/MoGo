@@ -33,6 +33,7 @@ struct AsyncRequestState {
     std::string streamed_body;
     std::exception_ptr callback_error;
     bool done{};
+    bool consumer_complete{};
 };
 
 }  // namespace
@@ -59,7 +60,7 @@ HttpResponse LibhvHttpTransport::postStream(const HttpRequest& request,
         throw std::runtime_error("Network destination is not allowed");
     }
 
-    // Serialize access so libhv can reuse its event-loop client and keep-alive connection safely.
+    // Keep active Provider calls ordered; completed HTTP tails may still drain in libhv.
     const std::scoped_lock request_lock(impl_->request_mutex);
     auto upstream = std::make_shared<::HttpRequest>();
     upstream->method = HTTP_POST;
@@ -71,9 +72,11 @@ HttpResponse LibhvHttpTransport::postStream(const HttpRequest& request,
 
     auto state = std::make_shared<AsyncRequestState>();
     if (on_body) {
-        upstream->http_cb = [state, on_body](HttpMessage* message, http_parser_state parser_state,
-                                              const char* data, size_t size) {
+        upstream->http_cb = [state, on_body](HttpMessage* message,
+                                             http_parser_state parser_state,
+                                             const char* data, size_t size) {
             if (parser_state == HP_HEADERS_COMPLETE) {
+                const std::scoped_lock lock(state->mutex);
                 state->response = std::make_shared<::HttpResponse>();
                 state->response->status_code = static_cast<http_status>(
                     static_cast<::HttpResponse*>(message)->status_code);
@@ -82,20 +85,41 @@ HttpResponse LibhvHttpTransport::postStream(const HttpRequest& request,
 
             const auto* response = static_cast<::HttpResponse*>(message);
             const bool successful = response->status_code >= 200 && response->status_code < 300;
-            state->streamed_body.append(data, size);
-            if (!successful || state->callback_error) return;
+            {
+                const std::scoped_lock lock(state->mutex);
+                if (state->consumer_complete) return;
+                state->streamed_body.append(data, size);
+                if (!successful || state->callback_error) return;
+            }
+
+            HttpStreamAction action = HttpStreamAction::keep_reading;
             try {
-                on_body(std::string_view(data, size));
+                action = on_body(std::string_view(data, size));
             } catch (...) {
+                const std::scoped_lock lock(state->mutex);
                 state->callback_error = std::current_exception();
             }
+
+            bool should_notify = false;
+            {
+                const std::scoped_lock lock(state->mutex);
+                if (state->callback_error || action == HttpStreamAction::complete) {
+                    state->consumer_complete = true;
+                    state->done = true;
+                    should_notify = true;
+                }
+            }
+            if (!should_notify) return;
+
+            // libhv keeps draining the HTTP response; later body callbacks skip on_body.
+            state->completed.notify_one();
         };
     }
     const int dispatch_result = impl_->client.sendAsync(
         upstream, [state](const HttpResponsePtr& response) {
             {
                 const std::scoped_lock lock(state->mutex);
-                state->response = response;
+                if (response) state->response = response;
                 state->done = true;
             }
             state->completed.notify_one();
@@ -108,6 +132,7 @@ HttpResponse LibhvHttpTransport::postStream(const HttpRequest& request,
     std::unique_lock state_lock(state->mutex);
     const auto wait_timeout = std::chrono::seconds(request.timeout_seconds + 5);
     if (!state->completed.wait_for(state_lock, wait_timeout, [&state] { return state->done; })) {
+        state->consumer_complete = true;
         throw std::runtime_error("Upstream request completion timed out");
     }
     if (!state->response) throw std::runtime_error("Upstream request failed");

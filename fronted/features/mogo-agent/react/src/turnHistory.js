@@ -18,7 +18,16 @@ export const normalizeTurnPage = page => {
 };
 
 export const mergeTurnPage = ({ current, loaded, reset }) => {
-  if (reset) return [...loaded, ...current.filter(turn => turn.status === 'pending')];
+  if (reset) {
+    const unsynced = current.filter(turn => turn.logSynced === false);
+    const unsyncedResponseIds = new Set(
+      unsynced.map(turn => turn.responseId).filter(Boolean),
+    );
+    return [
+      ...loaded.filter(turn => !unsyncedResponseIds.has(turn.responseId)),
+      ...unsynced,
+    ];
+  }
   const loadedIds = new Set(current.map(turn => turn.persistedId).filter(Boolean));
   return [
     ...loaded.filter(turn => !loadedIds.has(turn.persistedId)),

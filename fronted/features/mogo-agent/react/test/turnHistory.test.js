@@ -43,22 +43,70 @@ test('prepends older pages without duplicating persisted turns', () => {
   );
 });
 
-test('refreshes to the latest persisted page while retaining an active pending turn', () => {
+test('refreshes persisted history while retaining turns whose logs are not synced yet', () => {
   const current = [
     ...normalizeTurnPage(page([1, 2, 3, 4, 5], '1')).turns,
-    { id: 'pending', input: 'current', output: '', status: 'pending' },
+    { id: 'pending', input: 'current', output: '', status: 'pending', logSynced: false },
+    {
+      id: 'completed',
+      input: 'current-complete',
+      output: 'answer',
+      responseId: 'response-current',
+      status: 'complete',
+      logSynced: false,
+    },
     { id: 'settled', input: 'old', output: 'old', status: 'complete' },
   ];
-  const latest = normalizeTurnPage(page([6, 7, 8, 9, 10], '6')).turns;
+  const latest = normalizeTurnPage({
+    items: [
+      ...page([6, 7, 8, 9]).items,
+      {
+        id: 10,
+        input: 'current-complete',
+        output: 'answer',
+        responseId: 'response-current',
+        status: 'complete',
+        date: '2026-12-01',
+      },
+    ],
+    nextCursor: '6',
+  }).turns;
   const merged = mergeTurnPage({ current, loaded: latest, reset: true });
   assert.deepEqual(merged.map(turn => turn.id), [
     'persisted-6',
     'persisted-7',
     'persisted-8',
     'persisted-9',
-    'persisted-10',
     'pending',
+    'completed',
   ]);
+});
+
+test('replaces a completed local turn after its Provider log has synced', () => {
+  const current = [{
+    id: 'completed',
+    input: 'current',
+    output: 'answer',
+    responseId: 'response-current',
+    status: 'complete',
+    logSynced: true,
+  }];
+  const latest = normalizeTurnPage({
+    items: [{
+      id: 10,
+      input: 'current',
+      output: 'answer',
+      responseId: 'response-current',
+      status: 'complete',
+      date: '2026-12-01',
+    }],
+    nextCursor: null,
+  }).turns;
+
+  assert.deepEqual(
+    mergeTurnPage({ current, loaded: latest, reset: true }).map(turn => turn.id),
+    ['persisted-10'],
+  );
 });
 
 test('hides error logs without changing the original turn numbers', () => {

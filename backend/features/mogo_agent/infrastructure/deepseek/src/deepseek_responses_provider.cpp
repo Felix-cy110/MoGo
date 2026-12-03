@@ -286,8 +286,11 @@ ProviderCallResult DeepSeekResponsesProvider::createResponseStream(
         try {
             response = transport_.postStream(http_request, [&](std::string_view chunk) {
                 decoder.push(chunk);
+                return has_completed_response
+                    ? HttpStreamAction::complete
+                    : HttpStreamAction::keep_reading;
             });
-            decoder.finish();
+            if (!has_completed_response) decoder.finish();
         } catch (const ApplicationError&) {
             throw;
         } catch (const std::exception&) {

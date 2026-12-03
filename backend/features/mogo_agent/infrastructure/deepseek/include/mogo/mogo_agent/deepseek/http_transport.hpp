@@ -19,7 +19,12 @@ struct HttpResponse {
     std::string body;
 };
 
-using HttpBodyChunkHandler = std::function<void(std::string_view)>;
+enum class HttpStreamAction {
+    keep_reading,
+    complete,
+};
+
+using HttpBodyChunkHandler = std::function<HttpStreamAction(std::string_view)>;
 
 class HttpTransport {
 public:
@@ -29,7 +34,7 @@ public:
                                     const HttpBodyChunkHandler& on_body) {
         auto response = post(request);
         if (on_body && response.status >= 200 && response.status < 300) {
-            on_body(response.body);
+            (void)on_body(response.body);
         }
         return response;
     }
