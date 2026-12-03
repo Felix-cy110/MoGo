@@ -4,6 +4,7 @@ import {
   createMoGoAgentApi,
   formatAgentLogDate,
   formatJsonForDisplay,
+  formatPerformanceJsonForDisplay,
   mogoAgentErrorKey,
   mogoAgentMessages,
 } from '../src/index.js';
@@ -23,6 +24,34 @@ test('formats Provider JSON for logs without discarding invalid raw content', ()
     ].join('\n'),
   );
   assert.equal(formatJsonForDisplay('{invalid json'), '{invalid json');
+});
+
+test('formats cache hit rates with two decimal places in performance logs', () => {
+  assert.equal(
+    formatPerformanceJsonForDisplay({
+      time_cost: { TTFT: 120, TTLT: 360 },
+      kv_cache: { cache_hit_rate: 0 },
+    }),
+    [
+      '{',
+      '  "time_cost": {',
+      '    "TTFT": 120,',
+      '    "TTLT": 360',
+      '  },',
+      '  "kv_cache": {',
+      '    "cache_hit_rate": 0.00',
+      '  }',
+      '}',
+    ].join('\n'),
+  );
+  assert.match(
+    formatPerformanceJsonForDisplay({ kv_cache: { cache_hit_rate: 0.756 } }),
+    /"cache_hit_rate": 0\.76/,
+  );
+  assert.match(
+    formatPerformanceJsonForDisplay({ kv_cache: { cache_hit_rate: null } }),
+    /"cache_hit_rate": null/,
+  );
 });
 
 test('formats Agent log dates in the device local calendar', () => {
