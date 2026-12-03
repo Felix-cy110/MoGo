@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { ArrowLeft, ArrowUp, LoaderCircle } from 'lucide-react';
+import { ArrowLeft, ArrowUp } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import {
   createMoGoAgentApi,
@@ -167,9 +167,8 @@ export function MoGoAgentScreen({ onBack, onOpenProfile, onOpenSettings, client 
                   aria-label={t('mogoAgentSend')}
                   title={t('mogoAgentSend')}
                   disabled={!canSend}
-                  aria-busy={busy}
                 >
-                  {busy ? <LoaderCircle className="animate-spin" size={17} aria-hidden="true" /> : <ArrowUp size={17} aria-hidden="true" />}
+                  <ArrowUp size={17} aria-hidden="true" />
                 </button>
               </div>
             </form>

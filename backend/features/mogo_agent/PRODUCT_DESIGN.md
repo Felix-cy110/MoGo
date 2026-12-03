@@ -99,3 +99,7 @@
 ## 性能数据分组与 KV Cache 命中率
 
 > 刚刚做的TTFT和TTLT，我希望在performance里是time_cost下的；现在我希望在performance里加一个kv_cache，里面有缓存命中率字段（cache_hit_rate）
+
+## Turn 加载状态只在日志侧展示
+
+> 右侧的turn3在加载的时候，左侧的输入按钮不应该显示在加载
