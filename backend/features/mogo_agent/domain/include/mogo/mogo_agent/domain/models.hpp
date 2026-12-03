@@ -34,6 +34,7 @@ struct ConversationTurn {
 
 struct ResponseRequest {
     std::string api_key;
+    std::string instructions;
     std::vector<AgentMessage> input;
 };
 

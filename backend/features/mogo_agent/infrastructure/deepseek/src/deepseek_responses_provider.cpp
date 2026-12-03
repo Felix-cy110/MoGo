@@ -16,6 +16,7 @@ namespace mogo::mogo_agent {
 namespace {
 
 using Json = nlohmann::json;
+using OrderedJson = nlohmann::ordered_json;
 using core_shared::ApplicationError;
 using PerformanceClock = std::chrono::steady_clock;
 
@@ -66,6 +67,11 @@ Json inputJson(const std::vector<AgentMessage>& messages) {
 
 HttpRequest makeRequest(const ResponseRequest& request, const DeepSeekSettings& settings,
                         bool stream) {
+    OrderedJson body;
+    if (!request.instructions.empty()) body["instructions"] = request.instructions;
+    body["model"] = settings.model;
+    body["input"] = inputJson(request.input);
+    body["stream"] = stream;
     return {
         .url = settings.endpoint,
         .headers = {
@@ -73,9 +79,7 @@ HttpRequest makeRequest(const ResponseRequest& request, const DeepSeekSettings& 
             {"Content-Type", "application/json"},
             {"Accept", stream ? "text/event-stream" : "application/json"},
         },
-        .body = Json{{"model", settings.model},
-                     {"input", inputJson(request.input)},
-                     {"stream", stream}}.dump(),
+        .body = body.dump(),
         .timeout_seconds = settings.timeout_seconds,
     };
 }

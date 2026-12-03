@@ -39,7 +39,7 @@ endif()
 
 if(MOGO_FEATURE_MOGO_AGENT)
   add_executable(mogo_agent_tests mogo_agent_tests.cpp)
-  target_link_libraries(mogo_agent_tests PRIVATE mogo_agent_deepseek mogo_agent_json mogo_agent_sqlite nlohmann_json::nlohmann_json)
+  target_link_libraries(mogo_agent_tests PRIVATE mogo_agent_deepseek mogo_agent_json mogo_agent_prompts mogo_agent_sqlite nlohmann_json::nlohmann_json)
   add_test(NAME mogo_agent COMMAND mogo_agent_tests)
   if(MOGO_ENABLE_NATIVE)
     add_executable(mogo_agent_native_tests mogo_agent_native_tests.cpp)

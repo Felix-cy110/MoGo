@@ -19,6 +19,7 @@
 #include "mogo/mogo_agent/deepseek/deepseek_responses_provider.hpp"
 #include "mogo/mogo_agent/deepseek/http_transport.hpp"
 #include "mogo/mogo_agent/json/json_settings_repository.hpp"
+#include "mogo/mogo_agent/prompts/bundled_prompt_loader.hpp"
 #include "mogo/mogo_agent/sqlite/sqlite_turn_log_repository.hpp"
 #endif
 
@@ -91,7 +92,8 @@ struct NativeCore::Impl {
                 (directory / "mogo.db").string());
             agent_provider = std::make_unique<mogo_agent::DeepSeekResponsesProvider>(*agent_http_transport);
             agent = std::make_unique<mogo_agent::AgentService>(
-                *agent_provider, *agent_settings_repository, *agent_log_repository);
+                *agent_provider, *agent_settings_repository, *agent_log_repository,
+                mogo_agent::loadBundledBasePrompt());
         }
 #endif
     }
