@@ -39,10 +39,10 @@ npm install
 make dev-gui
 ```
 
-该命令会增量编译 C++ 后端，并同时启动 libhv 后端和 Web 前端；首次运行时会自动安装 npm 依赖及下载固定版本的 libhv 源码；nlohmann/json 单头文件已随仓库固定。按 `Ctrl+C` 会同时停止两个服务。重复执行时，如果 3000 和 8080 上已有 MoGo 服务，会直接提示服务已运行；代码更新后需先停止旧服务再重新启动。
+该命令会增量编译 C++ 后端，并同时启动 libhv 后端和 Web 前端；首次运行时会自动安装 npm 依赖及下载固定版本的 libhv 源码；nlohmann/json 单头文件已随仓库固定。按 `Ctrl+C` 会同时停止两个服务。重复执行时，如果 3784 和 4837 上已有 MoGo 服务，会直接提示服务已运行；代码更新后需先停止旧服务再重新启动。
 
-- Web：`http://localhost:3000`
-- API：`http://localhost:8080`
+- Web：`http://localhost:3784`
+- API：`http://localhost:4837`
 
 财务 SQLite 数据库默认保存在 `backend/data/mogo.db`。用户资料独立保存在 `backend/data/user-profile.json`。MoGo Agent API Key 独立保存在 `backend/data/mogo-agent-settings.json`；该凭据是本地明文文件，仅在用户主动保存后创建，不进入 Git，也不写入 SQLite。仓库只提交空值示例 `backend/features/mogo_agent/resources/config/credentials.json.example`。
 

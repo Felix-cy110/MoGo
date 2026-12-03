@@ -13,9 +13,9 @@ export default defineConfig({
     meta: { description: 'MoGo' }
   },
   server: {
-    port: 3000,
+    port: 3784,
     proxy: {
-      '/api': process.env.MOGO_API_TARGET || 'http://localhost:8080'
+      '/api': process.env.MOGO_API_TARGET || 'http://localhost:4837'
     }
   }
 });

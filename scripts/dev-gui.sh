@@ -2,6 +2,8 @@
 set -Eeuo pipefail
 
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+WEB_PORT=3784
+API_PORT=4837
 BACKEND_PID=""
 FRONTEND_PID=""
 SHUTTING_DOWN=0
@@ -72,25 +74,25 @@ process_summary() {
   ps -p "$pid" -o command= 2>/dev/null | cut -c1-120
 }
 
-WEB_PID="$(port_pid 3000)"
-API_PID="$(port_pid 8080)"
+WEB_PID="$(port_pid "$WEB_PORT")"
+API_PID="$(port_pid "$API_PORT")"
 
 if [[ -n "$WEB_PID" && -n "$API_PID" ]]; then
   printf 'MoGo 已经在运行，无需重复启动。\n'
-  printf '  Web：  http://localhost:3000（PID %s）\n' "$WEB_PID"
-  printf '  API：  http://localhost:8080（PID %s）\n' "$API_PID"
+  printf '  Web：  http://localhost:%s（PID %s）\n' "$WEB_PORT" "$WEB_PID"
+  printf '  API：  http://localhost:%s（PID %s）\n' "$API_PORT" "$API_PID"
   exit 0
 fi
 
 if [[ -n "$WEB_PID" ]]; then
-  printf '无法启动：Web 端口 3000 已被占用。\n' >&2
+  printf '无法启动：Web 端口 %s 已被占用。\n' "$WEB_PORT" >&2
   printf '  PID %s：%s\n' "$WEB_PID" "$(process_summary "$WEB_PID")" >&2
   printf '请先停止该进程，再重新运行 make dev-gui。\n' >&2
   exit 1
 fi
 
 if [[ -n "$API_PID" ]]; then
-  printf '无法启动：API 端口 8080 已被占用。\n' >&2
+  printf '无法启动：API 端口 %s 已被占用。\n' "$API_PORT" >&2
   printf '  PID %s：%s\n' "$API_PID" "$(process_summary "$API_PID")" >&2
   printf '请先停止该进程，再重新运行 make dev-gui。\n' >&2
   exit 1
@@ -106,8 +108,8 @@ cmake --preset dev -S "$ROOT_DIR/backend"
 cmake --build "$ROOT_DIR/backend/build/dev" --target mogo_backend --parallel
 
 printf '正在启动 MoGo...\n'
-printf '  Web：  http://localhost:3000\n'
-printf '  API：  http://localhost:8080\n'
+printf '  Web：  http://localhost:%s\n' "$WEB_PORT"
+printf '  API：  http://localhost:%s\n' "$API_PORT"
 printf '按 Ctrl+C 可同时停止前端和后端。\n\n'
 
 (

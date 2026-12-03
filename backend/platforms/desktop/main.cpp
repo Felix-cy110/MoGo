@@ -47,7 +47,7 @@ void stopServer(int) {
 
 struct Options {
     std::string host = "127.0.0.1";
-    int port = 8080;
+    int port = 4837;
     std::string database = "data/mogo.db";
     std::string profile = "data/user-profile.json";
     std::string agent_settings = "data/mogo-agent-settings.json";
