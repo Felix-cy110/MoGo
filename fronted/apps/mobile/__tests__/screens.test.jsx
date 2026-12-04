@@ -1,6 +1,16 @@
 import React from 'react';
 import renderer, { act } from 'react-test-renderer';
-import { Alert, Appearance, TextInput } from 'react-native';
+import {
+  Alert,
+  Appearance,
+  Keyboard,
+  KeyboardAvoidingView,
+  Platform,
+  StyleSheet,
+  TextInput,
+  View,
+} from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
 import { pick } from '@react-native-documents/picker';
 import Share from 'react-native-share';
 import AsyncStorage from '@react-native-async-storage/async-storage';
@@ -17,7 +27,7 @@ import SettingsScreen from '../src/screens/SettingsScreen';
 import DataManagementScreen from '../src/screens/settings/DataManagementScreen';
 import InvestmentManagementScreen from '../src/screens/InvestmentManagementScreen';
 import MoGoAgentScreen from '../src/screens/MoGoAgentScreen';
-import { Action, LinkRow } from '../src/components/Primitives';
+import { Action, Label, LinkRow } from '../src/components/Primitives';
 
 let tree;
 beforeEach(() => {
@@ -199,6 +209,7 @@ test.each([
   ['en', 'dark'],
 ])('MoGo Agent composer works in %s/%s', async (language, theme) => {
   const client = {
+    getSettings: jest.fn(async () => ({ apiKeyConfigured: true })),
     createResponse: jest.fn(async ({ input }) => ({
       id: 'response-1',
       text: `${input}:回答`,
@@ -234,6 +245,7 @@ test.each([
 
 test('MoGo Agent renders assistant Markdown without showing syntax markers', async () => {
   const client = {
+    getSettings: jest.fn(async () => ({ apiKeyConfigured: true })),
     createResponse: jest.fn(async () => ({
       id: 'response-markdown',
       text: '## 结果\n\n- 第一项\n- 第二项\n\n**重点**\n\n```js\nconst value = 1;\n```',
@@ -259,8 +271,9 @@ test('MoGo Agent renders assistant Markdown without showing syntax markers', asy
   expect(output).not.toContain('```js');
 });
 
-test('MoGo Agent shows the backend missing-key error', async () => {
+test('MoGo Agent restores the draft if the key is cleared after validation', async () => {
   const client = {
+    getSettings: jest.fn(async () => ({ apiKeyConfigured: true })),
     createResponse: jest.fn(async () => {
       throw { code: 'MOGO_AGENT_API_KEY_REQUIRED' };
     }),
@@ -275,12 +288,88 @@ test('MoGo Agent shows the backend missing-key error', async () => {
   );
   await act(async () => send.props.onPress());
   expect(client.createResponse).toHaveBeenCalledWith({ input: '你好' });
+  expect(input.props.value).toBe('你好');
+  expect(tree.root.findAllByType(Label).some(label => label.props.children === '你好')).toBe(false);
   expect(Alert.alert).toHaveBeenLastCalledWith(
     i18n.t('mogoAgentApiKeyRequired'),
     '',
     expect.any(Array),
     expect.any(Object),
   );
+});
+
+test.each([
+  ['zh', 'light'],
+  ['en', 'dark'],
+])('MoGo Agent blocks missing-key sends and preserves the draft in %s/%s', async (language, theme) => {
+  const client = {
+    getSettings: jest.fn(async () => ({ apiKeyConfigured: false })),
+    createResponse: jest.fn(async () => ({ id: 'response-1', text: '回答' })),
+  };
+  await render(<MoGoAgentScreen client={client} />, language, theme);
+  const input = tree.root.findByProps({ accessibilityLabel: i18n.t('mogoAgentInputPlaceholder') });
+  const send = () => tree.root.findByProps({ accessibilityLabel: i18n.t('mogoAgentSend') });
+  await act(async () => input.props.onChangeText(' 你好 '));
+  await act(async () => send().props.onPress());
+  expect(client.createResponse).not.toHaveBeenCalled();
+  expect(input.props.value).toBe(' 你好 ');
+  expect(send().props.disabled).toBe(false);
+  expect(JSON.stringify(tree.toJSON())).toContain(i18n.t('mogoAgentWelcomeMessage'));
+  expect(tree.root.findAllByType(Label).some(label => label.props.children === '你好')).toBe(false);
+  expect(Alert.alert).toHaveBeenLastCalledWith(
+    i18n.t('mogoAgentApiKeyRequired'), '', expect.any(Array), expect.any(Object),
+  );
+  client.getSettings.mockResolvedValue({ apiKeyConfigured: true });
+  await act(async () => input.props.onSubmitEditing());
+  expect(client.getSettings).toHaveBeenCalledTimes(2);
+  expect(client.createResponse).toHaveBeenCalledTimes(1);
+  expect(client.createResponse).toHaveBeenCalledWith({ input: '你好' });
+  expect(input.props.value).toBe('');
+});
+
+test('MoGo Agent leaves the draft intact when configuration cannot be read', async () => {
+  const client = {
+    getSettings: jest.fn(async () => { throw new Error('settings unavailable'); }),
+    createResponse: jest.fn(),
+  };
+  await render(<MoGoAgentScreen client={client} />);
+  const input = tree.root.findByProps({ accessibilityLabel: i18n.t('mogoAgentInputPlaceholder') });
+  await act(async () => input.props.onChangeText('你好'));
+  await act(async () => input.props.onSubmitEditing());
+  expect(client.createResponse).not.toHaveBeenCalled();
+  expect(input.props.value).toBe('你好');
+  expect(JSON.stringify(tree.toJSON())).toContain(i18n.t('mogoAgentWelcomeMessage'));
+  expect(Alert.alert).toHaveBeenLastCalledWith(
+    i18n.t('mogoAgentSettingsLoadFailed'), '', expect.any(Array), expect.any(Object),
+  );
+});
+
+test('MoGo Agent prevents duplicate sends while checking the key and preserves newer draft edits', async () => {
+  let resolveSettings;
+  const client = {
+    getSettings: jest.fn(() => new Promise(resolve => { resolveSettings = resolve; })),
+    createResponse: jest.fn(async () => ({ id: 'response-1', text: '回答' })),
+  };
+  await render(<MoGoAgentScreen client={client} />);
+  const input = tree.root.findByProps({ accessibilityLabel: i18n.t('mogoAgentInputPlaceholder') });
+  await act(async () => input.props.onChangeText('你好'));
+  const submit = input.props.onSubmitEditing;
+  let pending;
+  await act(async () => {
+    pending = submit();
+    await submit();
+  });
+  expect(client.getSettings).toHaveBeenCalledTimes(1);
+  expect(client.createResponse).not.toHaveBeenCalled();
+  expect(JSON.stringify(tree.toJSON())).toContain(i18n.t('mogoAgentWelcomeMessage'));
+  await act(async () => input.props.onChangeText('下一句'));
+  await act(async () => {
+    resolveSettings({ apiKeyConfigured: true });
+    await pending;
+  });
+  expect(client.createResponse).toHaveBeenCalledTimes(1);
+  expect(client.createResponse).toHaveBeenCalledWith({ input: '你好' });
+  expect(input.props.value).toBe('下一句');
 });
 
 test('mobile settings saves the MoGo Agent API Key from a dialog', async () => {
@@ -581,6 +670,72 @@ test('failed profile loading never exposes an editable empty form', async () => 
   expect(
     tree.root.findAllByType(Action).map(action => action.props.title),
   ).toEqual([i18n.t('profileRetry')]);
+});
+
+test.each([
+  ['ios', 'zh', 'light'],
+  ['ios', 'en', 'dark'],
+  ['android', 'zh', 'dark'],
+  ['android', 'en', 'light'],
+])('agent composer avoids the keyboard on %s in %s/%s', async (platform, language, theme) => {
+  jest.replaceProperty(Platform, 'OS', platform);
+  const listeners = new Map();
+  jest.spyOn(Keyboard, 'isVisible').mockReturnValue(false);
+  jest.spyOn(Keyboard, 'addListener').mockImplementation((name, callback) => {
+    listeners.set(name, callback);
+    return { remove: () => listeners.delete(name) };
+  });
+  const AppNavigator = require('../src/AppNavigator').default;
+  const IconButton = require('../src/components/IconButton').default;
+  await render(
+    <AppNavigator
+      apis={{ capabilities: async () => ({ features: ['mogo-agent'] }) }}
+    />,
+    language,
+    theme,
+  );
+  await act(async () => tree.root.findAllByType(ToolboxFeatureRow)
+    .find(row => row.props.title === i18n.t('mogoAgentFeatureName')).props.onPress());
+  const avoidanceViews = tree.root.findAllByType(KeyboardAvoidingView);
+  expect(avoidanceViews).toHaveLength(1);
+  const avoidance = avoidanceViews[0];
+  // The header, safe areas and composer must share the screen's coordinate space.
+  expect(avoidance.findByType(SafeAreaView).findByType(TextInput)).toBeDefined();
+  const container = () => avoidance.findAllByType(View)[0];
+  const padding = () => StyleSheet.flatten(container().props.style).paddingBottom;
+  const layout = async height => act(async () => container().props.onLayout({
+    persist: () => {},
+    nativeEvent: { layout: { x: 0, y: 0, width: 390, height } },
+  }));
+  const showEvent = platform === 'ios' ? 'keyboardWillShow' : 'keyboardDidShow';
+  const hideEvent = platform === 'ios' ? 'keyboardWillHide' : 'keyboardDidHide';
+  const show = async screenY => act(async () => listeners.get(showEvent)({
+    duration: 0,
+    endCoordinates: { screenX: 0, screenY, width: 390, height: 844 - screenY },
+  }));
+  await layout(844);
+  await show(510);
+  expect(padding()).toBe(334);
+  await show(460);
+  expect(padding()).toBe(384);
+  if (platform === 'android') {
+    // adjustResize can also shrink the native window; don't reserve its space twice.
+    await layout(460);
+    expect(padding()).toBe(0);
+    await show(460);
+    expect(padding()).toBe(0);
+  }
+  await act(async () => listeners.get(hideEvent)());
+  await layout(844);
+  expect(padding()).toBe(0);
+  await show(510);
+  expect(padding()).toBe(334);
+  await act(async () => tree.root.findAllByType(IconButton)
+    .find(button => button.props.label === i18n.t('back')).props.onPress());
+  expect(padding()).toBe(0);
+  await act(async () => tree.unmount());
+  tree = null;
+  expect(listeners.size).toBe(0);
 });
 
 test('navigation honors native capabilities and returns from investment settings', async () => {

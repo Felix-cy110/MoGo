@@ -116,6 +116,8 @@ export const mogoAgentMessages = Object.freeze({
 export const mogoAgentErrorKey = error =>
   ({
     MOGO_AGENT_API_KEY_REQUIRED: 'mogoAgentApiKeyRequired',
+    MOGO_AGENT_SETTINGS_READ_FAILED: 'mogoAgentSettingsLoadFailed',
+    MOGO_AGENT_SETTINGS_VERSION_UNSUPPORTED: 'mogoAgentSettingsLoadFailed',
     MOGO_AGENT_AUTH_FAILED: 'mogoAgentAuthFailed',
     MOGO_AGENT_BALANCE_INSUFFICIENT: 'mogoAgentBalanceInsufficient',
     MOGO_AGENT_RATE_LIMITED: 'mogoAgentRateLimited',
