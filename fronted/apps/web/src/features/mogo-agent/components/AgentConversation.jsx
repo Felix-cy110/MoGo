@@ -2,6 +2,7 @@ import React, { Fragment, useCallback, useLayoutEffect, useRef } from 'react';
 import { LoaderCircle, RefreshCw } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { mogoAgentErrorKey } from '@mogo/mogo-agent-core';
+import { AgentMarkdownMessage } from './AgentMarkdownMessage';
 
 export function AgentConversation({
   turns,
@@ -109,9 +110,7 @@ export function AgentConversation({
                 {turn.input}
               </p>
               {(turn.status === 'complete' || (turn.status === 'pending' && turn.output)) && (
-                <p className="mr-auto max-w-[82%] whitespace-pre-wrap break-words rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm leading-6 dark:border-slate-800 dark:bg-slate-950">
-                  {turn.output}
-                </p>
+                <AgentMarkdownMessage>{turn.output}</AgentMarkdownMessage>
               )}
               {turn.status === 'error' && (
                 <p className="mr-auto max-w-[82%] whitespace-pre-wrap break-words rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-sm leading-6 text-red-700 dark:border-red-900/70 dark:bg-red-950/40 dark:text-red-300">

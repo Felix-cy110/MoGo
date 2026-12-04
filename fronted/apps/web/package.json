@@ -25,7 +25,9 @@
     "@mogo/mogo-agent-core": "0.1.0",
     "@mogo/mogo-agent-react": "0.1.0",
     "@mogo/investment-management-core": "0.1.0",
-    "@mogo/investment-management-react": "0.1.0"
+    "@mogo/investment-management-react": "0.1.0",
+    "react-markdown": "^10.1.0",
+    "remark-gfm": "^4.0.1"
   },
   "devDependencies": {
     "@tailwindcss/postcss": "^4.0.0",

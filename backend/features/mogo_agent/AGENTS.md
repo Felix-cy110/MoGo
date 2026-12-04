@@ -204,6 +204,7 @@ mogo_agent/
 ## 代码质量
 
 - 优先复用项目已有 core、React Hook、错误模型和 i18n 能力。
+- Agent 助手输出按 Markdown 文本跨端传递；Web 使用 `react-markdown` 与 `remark-gfm` 渲染，React Native 使用原生 Markdown 组件渲染，平台组件不得进入共享业务层。用户输入保持纯文本展示，Web 不启用原始 HTML 解析。
 - 保持 prompt、registry、provider、runtime 和平台 adapter 解耦，不创建包含数百行多职责逻辑的文件。
 - 只添加解释设计原因和关键约束的注释，不复述代码行为。
 - 新增依赖前先确认是否能用标准 API 或现有依赖完成，避免扩大手机端包体。

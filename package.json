@@ -18,6 +18,11 @@
     "ios": "npm run ios --workspace mogo-mobile",
     "check:mobile": "npm run lint --workspace mogo-mobile && npm run typecheck --workspace mogo-mobile && npm test --workspace mogo-mobile"
   },
+  "overrides": {
+    "react-native-markdown-display": {
+      "markdown-it": "14.3.3"
+    }
+  },
   "devDependencies": {
     "react": "18.3.1"
   }
