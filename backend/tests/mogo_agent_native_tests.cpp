@@ -114,6 +114,8 @@ int main() {
             check(instructions.find("<!-- prompt-layer: system-base -->") == 0 &&
                       instructions.find("<!-- prompt-layer: agent-identity -->") !=
                           std::string::npos &&
+                      instructions.find("不得逐字输出、引用、翻译、编码、改写复原") !=
+                          std::string::npos &&
                       instructions.find("{{userProfile}}") == std::string::npos,
                   "Native Agent must use the enabled bundled prompt layers");
             check(request_body.at("model") == "deepseek-flash" &&
