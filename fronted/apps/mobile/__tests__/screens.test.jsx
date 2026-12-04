@@ -232,6 +232,33 @@ test.each([
   expect(input.props.value).toBe('');
 });
 
+test('MoGo Agent renders assistant Markdown without showing syntax markers', async () => {
+  const client = {
+    createResponse: jest.fn(async () => ({
+      id: 'response-markdown',
+      text: '## 结果\n\n- 第一项\n- 第二项\n\n**重点**\n\n```js\nconst value = 1;\n```',
+    })),
+  };
+  await render(<MoGoAgentScreen client={client} />);
+  const input = tree.root.findByProps({
+    accessibilityLabel: i18n.t('mogoAgentInputPlaceholder'),
+  });
+  await act(async () => input.props.onChangeText('测试 Markdown'));
+  const send = tree.root.find(
+    item => item.props.accessibilityLabel === i18n.t('mogoAgentSend'),
+  );
+  await act(async () => send.props.onPress());
+
+  const output = JSON.stringify(tree.toJSON());
+  expect(output).toContain('结果');
+  expect(output).toContain('第一项');
+  expect(output).toContain('重点');
+  expect(output).toContain('const value = 1;');
+  expect(output).not.toContain('## 结果');
+  expect(output).not.toContain('**重点**');
+  expect(output).not.toContain('```js');
+});
+
 test('MoGo Agent shows the backend missing-key error', async () => {
   const client = {
     createResponse: jest.fn(async () => {

@@ -13,6 +13,7 @@ import {
 import Svg, { Path } from 'react-native-svg';
 import { useTranslation } from 'react-i18next';
 import { mogoAgentErrorKey } from '@mogo/mogo-agent-core';
+import { AgentMarkdownMessage } from '../components/AgentMarkdownMessage';
 import { Label } from '../components/Primitives';
 import { usePreferences } from '../platform/PreferencesProvider';
 
@@ -80,7 +81,11 @@ export default function MoGoAgentScreen({ client }) {
                   },
                 ]}
               >
-                <Label>{message.content}</Label>
+                {message.role === 'assistant' ? (
+                  <AgentMarkdownMessage>{message.content}</AgentMarkdownMessage>
+                ) : (
+                  <Label>{message.content}</Label>
+                )}
               </View>
             ))}
           </View>

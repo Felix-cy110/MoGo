@@ -2,6 +2,10 @@
 
 本文件按功能主题记录用户对 MoGo Agent 的设计原话。小标题只用于归类和检索，不改写引用内容；出现语义调整时，以时间更晚的原话为准，并在标题下补充当前统一解释。
 
+## Web 与手机端 Markdown 输出适配
+
+> 用react-markdown+remark-gfm做一下适配吧，手机端也要做适配
+
 ## 产品入口：Personal Agent
 
 > 你新加一个Tab，叫MoGo Agent，这是一个我打算做的personal Agent
