@@ -38,8 +38,10 @@ struct TemporaryData final {
 class FakeHttpTransport final : public HttpTransport {
 public:
     HttpRequest request;
+    int post_count{};
 
     HttpResponse post(const HttpRequest& value) override {
+        ++post_count;
         request = value;
         return {
             .status = 200,
@@ -81,6 +83,12 @@ int main() {
                   "MoGo Agent capability is missing");
             check(execute(core, "agent.getSettings").at("data").at("apiKeyConfigured") == false,
                   "First-run native settings must be empty");
+            const auto rejected = execute(core, "agent.createResponse", {{"input", "你好"}});
+            check(rejected.at("ok") == false && rejected.at("code") == "MOGO_AGENT_API_KEY_REQUIRED" &&
+                      transport_view->post_count == 0 &&
+                      execute(core, "agent.getTurnMessages").at("data").at("items").empty() &&
+                      execute(core, "agent.getTurnLogs", {{"date", currentLocalDate()}}).at("data").empty(),
+                  "First-run missing credentials must not send or persist a native turn");
             check(execute(core, "agent.saveSettings", {{"apiKey", " secret-key "}})
                           .at("data").at("apiKeyConfigured") == true,
                   "Native settings save failed");
@@ -180,6 +188,11 @@ int main() {
         const auto invalid = execute(reopened, "agent.createResponse", {{"input", "test"}});
         check(invalid.at("ok") == false && invalid.at("code") == "MOGO_AGENT_API_KEY_REQUIRED",
               "Cleared native API key must block requests");
+
+        check(reopened_transport_view->post_count == 1 &&
+                  execute(reopened, "agent.getTurnMessages").at("data").at("items").size() == 3 &&
+                  execute(reopened, "agent.getTurnLogs", {{"date", currentLocalDate()}}).at("data").size() == 3,
+              "Cleared credentials must preserve history without a failed phantom turn");
 
         std::cout << "MoGo Agent native contract tests passed\n";
         return 0;

@@ -71,6 +71,10 @@ export const useAgentTurnHistory = ({ api }) => {
     )));
   }, []);
 
+  const removeTurn = useCallback(id => {
+    setTurns(current => current.filter(turn => turn.id !== id));
+  }, []);
+
   const loadOlder = useCallback(() => load(), [load]);
   const refreshLatest = useCallback(
     () => load({ reset: true, background: true }),
@@ -92,6 +96,7 @@ export const useAgentTurnHistory = ({ api }) => {
     hasOlder,
     appendTurn,
     updateTurn,
+    removeTurn,
     loadOlder,
     refreshLatest,
     retry,

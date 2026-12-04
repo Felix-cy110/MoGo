@@ -5,6 +5,7 @@ import {
   createMoGoAgentApi,
   formatAgentLogDate,
   mogoAgentErrorKey,
+  requireAgentApiKey,
 } from '@mogo/mogo-agent-core';
 import { useAgentTurnHistory } from '@mogo/mogo-agent-react';
 import { AppControls } from '../../components/AppControls';
@@ -25,6 +26,7 @@ export function MoGoAgentScreen({ onBack, onOpenProfile, onOpenSettings, client 
     hasOlder: hasOlderTurns,
     appendTurn,
     updateTurn,
+    removeTurn,
     loadOlder: loadOlderTurns,
     refreshLatest: refreshLatestTurns,
     retry: retryTurnHistory,
@@ -34,6 +36,7 @@ export function MoGoAgentScreen({ onBack, onOpenProfile, onOpenSettings, client 
   const [logsLoading, setLogsLoading] = useState(true);
   const [logsLoadFailed, setLogsLoadFailed] = useState(false);
   const [busy, setBusy] = useState(false);
+  const sendingRef = useRef(false);
   const [clearingContext, setClearingContext] = useState(false);
   const [noticeKey, setNoticeKey] = useState(null);
   const selectedLogDateRef = useRef(logDate);
@@ -90,7 +93,7 @@ export function MoGoAgentScreen({ onBack, onOpenProfile, onOpenSettings, client 
   };
 
   const clearContext = async () => {
-    if (clearingContext) return;
+    if (clearingContext || sendingRef.current) return;
     setClearingContext(true);
     try {
       await client.clearContext();
@@ -105,21 +108,25 @@ export function MoGoAgentScreen({ onBack, onOpenProfile, onOpenSettings, client 
   const send = async event => {
     event.preventDefault();
     const content = draft.trim();
-    if (!content || busy || clearingContext) return;
-    const turnId = crypto.randomUUID();
-    const turnDate = formatAgentLogDate();
-    appendTurn({
-      id: turnId,
-      input: content,
-      providerTurns: null,
-      output: '',
-      status: 'pending',
-      logDate: turnDate,
-      logSynced: false,
-    });
-    setDraft('');
+    if (!content || sendingRef.current || clearingContext || turnHistoryLoading) return;
+    sendingRef.current = true;
     setBusy(true);
+    let turnId;
+    let turnDate;
     try {
+      await requireAgentApiKey(client);
+      turnId = crypto.randomUUID();
+      turnDate = formatAgentLogDate();
+      appendTurn({
+        id: turnId,
+        input: content,
+        providerTurns: null,
+        output: '',
+        status: 'pending',
+        logDate: turnDate,
+        logSynced: false,
+      });
+      setDraft(current => current === draft ? '' : current);
       const response = await client.createResponseStream({
         input: content,
         onDelta: delta => updateTurn(turnId, turn => ({
@@ -135,10 +142,18 @@ export function MoGoAgentScreen({ onBack, onOpenProfile, onOpenSettings, client 
       void syncCompletedTurn(turnId, turnDate);
     } catch (error) {
       const errorKey = mogoAgentErrorKey(error);
-      updateTurn(turnId, { errorKey, status: 'error' });
+      if (turnId) {
+        if (error?.code === 'MOGO_AGENT_API_KEY_REQUIRED') {
+          removeTurn(turnId);
+          setDraft(current => current || draft);
+        } else {
+          updateTurn(turnId, { errorKey, status: 'error' });
+          void syncCompletedTurn(turnId, turnDate);
+        }
+      }
       setNoticeKey(errorKey);
-      void syncCompletedTurn(turnId, turnDate);
     } finally {
+      sendingRef.current = false;
       setBusy(false);
     }
   };

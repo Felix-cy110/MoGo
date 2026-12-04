@@ -255,6 +255,9 @@ void testSettingsPersistenceAndRequests() {
     DeepSeekResponsesProvider provider(transport);
     InMemoryTurnLogRepository logs;
     AgentService service(provider, repository, logs);
+    expectError("MOGO_AGENT_API_KEY_REQUIRED", [&] { service.createResponse("你好"); });
+    check(logs.logs.empty() && transport.post_count == 0,
+          "First-run missing credentials must not create history or call the Provider");
     check(service.saveSettings({.api_key = " secret-key "}).api_key_configured,
           "Saved API key must be reported as configured");
     check(service.getSettings().api_key_configured,
@@ -322,10 +325,14 @@ void testSettingsPersistenceAndRequests() {
     service.saveSettings({.api_key = ""});
     check(repository.load().api_key.empty(), "Clearing the API key must persist");
     check(!service.getSettings().api_key_configured, "Cleared API key must update settings status");
+    const auto log_count = logs.logs.size();
+    const auto request_count = transport.post_count;
     expectError("MOGO_AGENT_API_KEY_REQUIRED", [&] { service.createResponse("test"); });
-    check(logs.logs.back().status == AgentTurnLogStatus::failed &&
-              logs.logs.back().error_code == "MOGO_AGENT_API_KEY_REQUIRED",
-          "A rejected nonempty Agent turn must still be persisted as a failed log");
+    expectError("MOGO_AGENT_API_KEY_REQUIRED", [&] {
+        service.createResponseStream("test", [](std::string_view) {});
+    });
+    check(logs.logs.size() == log_count && transport.post_count == request_count,
+          "Missing credentials must not create an Agent turn or call the Provider");
     expectError("MOGO_AGENT_API_KEY_INVALID",
                 [&] { service.saveSettings({.api_key = std::string(4'097, 'a')}); });
 }

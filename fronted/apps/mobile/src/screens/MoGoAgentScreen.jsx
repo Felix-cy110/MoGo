@@ -1,9 +1,7 @@
-import React, { useState } from 'react';
+import React, { useRef, useState } from 'react';
 import {
   ActivityIndicator,
   Alert,
-  KeyboardAvoidingView,
-  Platform,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -12,7 +10,7 @@ import {
 } from 'react-native';
 import Svg, { Path } from 'react-native-svg';
 import { useTranslation } from 'react-i18next';
-import { mogoAgentErrorKey } from '@mogo/mogo-agent-core';
+import { mogoAgentErrorKey, requireAgentApiKey } from '@mogo/mogo-agent-core';
 import { AgentMarkdownMessage } from '../components/AgentMarkdownMessage';
 import { Label } from '../components/Primitives';
 import { usePreferences } from '../platform/PreferencesProvider';
@@ -23,18 +21,23 @@ export default function MoGoAgentScreen({ client }) {
   const [draft, setDraft] = useState('');
   const [messages, setMessages] = useState([]);
   const [busy, setBusy] = useState(false);
+  const sendingRef = useRef(false);
   const canSend = draft.trim().length > 0 && !busy;
 
   const send = async () => {
     const content = draft.trim();
-    if (!content || busy) return;
-    setMessages(current => [
-      ...current,
-      { id: `${Date.now()}-${current.length}`, role: 'user', content },
-    ]);
-    setDraft('');
+    if (!content || sendingRef.current) return;
+    sendingRef.current = true;
     setBusy(true);
+    let messageId;
     try {
+      await requireAgentApiKey(client);
+      messageId = `user-${Date.now()}`;
+      setMessages(current => [
+        ...current,
+        { id: messageId, role: 'user', content },
+      ]);
+      setDraft(current => current === draft ? '' : current);
       const response = await client.createResponse({ input: content });
       setMessages(current => [
         ...current,
@@ -45,20 +48,23 @@ export default function MoGoAgentScreen({ client }) {
         },
       ]);
     } catch (error) {
+      if (messageId && error?.code === 'MOGO_AGENT_API_KEY_REQUIRED') {
+        setMessages(current => current.filter(message => message.id !== messageId));
+        setDraft(current => current || draft);
+      }
       Alert.alert(t(mogoAgentErrorKey(error)), '', [{ text: t('confirm') }], {
         cancelable: true,
       });
     } finally {
+      sendingRef.current = false;
       setBusy(false);
     }
   };
 
   return (
-    <KeyboardAvoidingView
-      style={styles.root}
-      behavior={Platform.OS === 'ios' ? 'padding' : undefined}
-    >
+    <View style={styles.root}>
       <ScrollView
+        style={styles.root}
         keyboardShouldPersistTaps="handled"
         contentContainerStyle={[
           styles.conversation,
@@ -153,7 +159,7 @@ export default function MoGoAgentScreen({ client }) {
           </Pressable>
         </View>
       </View>
-    </KeyboardAvoidingView>
+    </View>
   );
 }
 

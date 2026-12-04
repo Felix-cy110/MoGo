@@ -144,16 +144,18 @@ AgentRunResult AgentService::createResponseInternal(std::string input,
     try {
         settings = settings_repository_.load();
         trim(settings.api_key);
-        if (settings.api_key.empty()) {
-            throw core_shared::ApplicationError(
-                400, "MOGO_AGENT_API_KEY_REQUIRED", "API key is required");
-        }
     } catch (const core_shared::ApplicationError& error) {
         appendFailureLog(turn_log_repository_, input, error.code());
         throw;
     } catch (...) {
         appendFailureLog(turn_log_repository_, input, "INTERNAL_ERROR");
         throw;
+    }
+
+    // Missing credentials reject submission before an Agent turn is created.
+    if (settings.api_key.empty()) {
+        throw core_shared::ApplicationError(
+            400, "MOGO_AGENT_API_KEY_REQUIRED", "API key is required");
     }
 
     // A single lock preserves turn ordering when HTTP requests arrive concurrently.

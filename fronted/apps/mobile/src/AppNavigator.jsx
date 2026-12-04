@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import {
   BackHandler,
+  KeyboardAvoidingView,
   StatusBar,
   StyleSheet,
   TurboModuleRegistry,
@@ -159,87 +160,94 @@ export default function AppNavigator({ apis = nativeApis, marketClient }) {
       enabled={investmentEnabled}
       marketClient={marketClient}
     >
-      <SafeAreaView
-      style={[
-        styles.root,
-        {
-          backgroundColor: homeScreen
-            ? toolboxPalette.background
-            : financeScreen
-            ? colors.surface
-            : colors.background,
-        },
-      ]}
-    >
-      <StatusBar
-        barStyle={mode === 'dark' ? 'light-content' : 'dark-content'}
-      />
-      <View
-        style={[
-          styles.header,
-          homeScreen && styles.homeHeader,
-          {
-            backgroundColor: homeScreen
-              ? toolboxPalette.background
-              : undefined,
-            borderColor: homeScreen ? toolboxPalette.line : colors.line,
-          },
-        ]}
+      {/* Keep keyboard coordinates relative to the screen, including header and safe areas. */}
+      <KeyboardAvoidingView
+        style={styles.root}
+        enabled={screen === 'mogoAgent'}
+        behavior="padding"
       >
-        {stack.length > 1 && (
-          <IconButton icon="back" label={t('back')} onPress={back} />
-        )}
-        <Label
-          accessibilityRole="header"
+        <SafeAreaView
           style={[
-            styles.title,
-            homeScreen && styles.homeTitle,
-            homeScreen && { color: toolboxPalette.text },
+            styles.root,
+            {
+              backgroundColor: homeScreen
+                ? toolboxPalette.background
+                : financeScreen
+                ? colors.surface
+                : colors.background,
+            },
           ]}
         >
-          {t(titles[screen])}
-        </Label>
-        <View
-          style={[styles.headerActions, homeScreen && styles.homeHeaderActions]}
-        >
-          {screen !== 'profile' && features?.includes('user-profile') && (
-            <IconButton
-              backgroundColor={
-                homeScreen ? toolboxPalette.controlBackground : undefined
-              }
-              borderColor={
-                homeScreen ? toolboxPalette.controlBorder : undefined
-              }
-              color={homeScreen ? toolboxPalette.controlText : undefined}
-              icon="user"
-              label={t('userProfile')}
-              onPress={() => navigate('profile')}
-              outlined={homeScreen}
-            />
-          )}
-          {(homeScreen ||
-            financeScreen ||
-            screen === 'investmentManagement' ||
-            screen === 'investmentTarget' ||
-            screen === 'mogoAgent') && (
-            <IconButton
-              backgroundColor={
-                homeScreen ? toolboxPalette.controlBackground : undefined
-              }
-              borderColor={
-                homeScreen ? toolboxPalette.controlBorder : undefined
-              }
-              color={homeScreen ? toolboxPalette.controlText : undefined}
-              icon="settings"
-              label={t('settings')}
-              onPress={() => navigate('settings')}
-              outlined={homeScreen}
-            />
-          )}
-        </View>
-      </View>
-      {content}
-    </SafeAreaView>
+          <StatusBar
+            barStyle={mode === 'dark' ? 'light-content' : 'dark-content'}
+          />
+          <View
+            style={[
+              styles.header,
+              homeScreen && styles.homeHeader,
+              {
+                backgroundColor: homeScreen
+                  ? toolboxPalette.background
+                  : undefined,
+                borderColor: homeScreen ? toolboxPalette.line : colors.line,
+              },
+            ]}
+          >
+            {stack.length > 1 && (
+              <IconButton icon="back" label={t('back')} onPress={back} />
+            )}
+            <Label
+              accessibilityRole="header"
+              style={[
+                styles.title,
+                homeScreen && styles.homeTitle,
+                homeScreen && { color: toolboxPalette.text },
+              ]}
+            >
+              {t(titles[screen])}
+            </Label>
+            <View
+              style={[styles.headerActions, homeScreen && styles.homeHeaderActions]}
+            >
+              {screen !== 'profile' && features?.includes('user-profile') && (
+                <IconButton
+                  backgroundColor={
+                    homeScreen ? toolboxPalette.controlBackground : undefined
+                  }
+                  borderColor={
+                    homeScreen ? toolboxPalette.controlBorder : undefined
+                  }
+                  color={homeScreen ? toolboxPalette.controlText : undefined}
+                  icon="user"
+                  label={t('userProfile')}
+                  onPress={() => navigate('profile')}
+                  outlined={homeScreen}
+                />
+              )}
+              {(homeScreen ||
+                financeScreen ||
+                screen === 'investmentManagement' ||
+                screen === 'investmentTarget' ||
+                screen === 'mogoAgent') && (
+                <IconButton
+                  backgroundColor={
+                    homeScreen ? toolboxPalette.controlBackground : undefined
+                  }
+                  borderColor={
+                    homeScreen ? toolboxPalette.controlBorder : undefined
+                  }
+                  color={homeScreen ? toolboxPalette.controlText : undefined}
+                  icon="settings"
+                  label={t('settings')}
+                  onPress={() => navigate('settings')}
+                  outlined={homeScreen}
+                />
+              )}
+            </View>
+          </View>
+          {content}
+        </SafeAreaView>
+      </KeyboardAvoidingView>
     </ApplicationInvestmentMarketProvider>
   );
 }
