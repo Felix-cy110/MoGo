@@ -14,8 +14,8 @@ export function AgentInputDialog({ request, submitting, onSubmit }) {
 
   useEffect(() => {
     const dialog = dialogRef.current;
-    if (request && !dialog.open) dialog.showModal();
-    if (!request && dialog.open) dialog.close();
+    if (!request || !dialog) return;
+    if (!dialog.open) dialog.showModal();
   }, [request]);
 
   if (!request) return null;
