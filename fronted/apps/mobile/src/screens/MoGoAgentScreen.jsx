@@ -11,6 +11,7 @@ import {
 import Svg, { Path } from 'react-native-svg';
 import { useTranslation } from 'react-i18next';
 import { mogoAgentErrorKey, requireAgentApiKey } from '@mogo/mogo-agent-core';
+import { AgentInputModal } from '../components/AgentInputModal';
 import { AgentMarkdownMessage } from '../components/AgentMarkdownMessage';
 import { Label } from '../components/Primitives';
 import { usePreferences } from '../platform/PreferencesProvider';
@@ -21,8 +22,10 @@ export default function MoGoAgentScreen({ client }) {
   const [draft, setDraft] = useState('');
   const [messages, setMessages] = useState([]);
   const [busy, setBusy] = useState(false);
+  const [pendingInput, setPendingInput] = useState(null);
+  const [submittingInput, setSubmittingInput] = useState(false);
   const sendingRef = useRef(false);
-  const canSend = draft.trim().length > 0 && !busy;
+  const canSend = draft.trim().length > 0 && !busy && !pendingInput;
 
   const send = async () => {
     const content = draft.trim();
@@ -39,14 +42,18 @@ export default function MoGoAgentScreen({ client }) {
       ]);
       setDraft(current => current === draft ? '' : current);
       const response = await client.createResponse({ input: content });
-      setMessages(current => [
-        ...current,
-        {
-          id: response.id || `${Date.now()}-${current.length}`,
-          role: 'assistant',
-          content: response.text,
-        },
-      ]);
+      if (response.status === 'requires_input' && response.inputRequest) {
+        setPendingInput(response.inputRequest);
+      } else {
+        setMessages(current => [
+          ...current,
+          {
+            id: response.id || `${Date.now()}-${current.length}`,
+            role: 'assistant',
+            content: response.text,
+          },
+        ]);
+      }
     } catch (error) {
       if (messageId && error?.code === 'MOGO_AGENT_API_KEY_REQUIRED') {
         setMessages(current => current.filter(message => message.id !== messageId));
@@ -58,6 +65,33 @@ export default function MoGoAgentScreen({ client }) {
     } finally {
       sendingRef.current = false;
       setBusy(false);
+    }
+  };
+
+  const submitRequestedInput = async answer => {
+    if (!pendingInput || submittingInput) return;
+    setSubmittingInput(true);
+    try {
+      const response = await client.submitInput(answer);
+      if (response.status === 'requires_input' && response.inputRequest) {
+        setPendingInput(response.inputRequest);
+      } else {
+        setPendingInput(null);
+        setMessages(current => [
+          ...current,
+          {
+            id: response.id || `${Date.now()}-${current.length}`,
+            role: 'assistant',
+            content: response.text,
+          },
+        ]);
+      }
+    } catch (error) {
+      Alert.alert(t(mogoAgentErrorKey(error)), '', [{ text: t('confirm') }], {
+        cancelable: true,
+      });
+    } finally {
+      setSubmittingInput(false);
     }
   };
 
@@ -159,6 +193,12 @@ export default function MoGoAgentScreen({ client }) {
           </Pressable>
         </View>
       </View>
+
+      <AgentInputModal
+        request={pendingInput}
+        submitting={submittingInput}
+        onSubmit={submitRequestedInput}
+      />
     </View>
   );
 }

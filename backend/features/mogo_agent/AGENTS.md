@@ -50,7 +50,7 @@ mogo_agent/
   - `agent/identity.md`：Agent 对自身身份、职责和能力边界的认知；
   - `user/context.md`：Agent 对用户的认知模板，由运行时注入用户资料、偏好和记忆。
 - 用户认知文件只能保存模板和字段说明，不能把真实用户资料提交进仓库。
-- 技能提示词不进入基础 manifest。技能只有在被 `loadSkill` 加载后才追加到当前运行时上下文。
+- 技能提示词不进入基础 manifest。技能只有在被 `skill_load` 加载后才追加到当前运行时上下文。
 - 拼接器必须是无平台依赖的纯逻辑，并保留清晰分隔符、来源 ID、版本和确定性顺序，方便调试与审计。
 - 新增 prompt 时必须同时更新 manifest 和测试；删除或改名时必须检查所有 skill、tool 和 runtime 引用。
 - Prompt 中不得出现 API Key、访问令牌、用户隐私原文或平台实现细节。
@@ -81,7 +81,7 @@ mogo_agent/
 - 原生工具放在 `tools/native/<tool-id>/`，也称系统工具。
 - 原生工具是 Agent 运行时的基础能力，可以由 Agent 自主调用，不要求先加载 Skill。
 - 原生工具必须数量少、接口稳定，并且只负责 Agent 自身的发现、加载和编排能力。
-- `loadSkill` 是首个原生工具，负责读取技能定义并解析该技能授权的普通工具。
+- `memory_search`、`time_now`、`calc_eval`、`skill_load` 和 `ask_for_input` 是首批原生工具；原生工具始终向 Provider 暴露。
 - 涉及删除数据、对外发送、权限变更或其他高风险副作用的能力不得仅因为放入 `native` 就绕过用户确认。
 
 ### 普通工具
@@ -96,7 +96,7 @@ mogo_agent/
 
 - 每个工具目录必须包含 `tool.json` 和 `TOOL.md`。
 - `tool.json` 必须提供稳定 `id`、`kind`、版本、描述、JSON Schema 输入和输出。
-- Tool ID 使用可直接映射为函数名的 lowerCamelCase，并满足提供方的函数命名约束。
+- Tool ID 使用小写 snake_case，并满足提供方的函数命名约束；`providerName` 是 Provider 函数名，当前内置 Tool 与稳定 ID 保持一致。
 - 工具参数必须在执行前本地校验。模型生成的 JSON、工具输出和外部内容一律视为不可信输入。
 - Tool 实现不得直接读取 API Key；只有 provider transport 可以接收模型凭证。
 - 有副作用的普通工具必须声明风险等级、确认策略和幂等策略，不能只依赖 prompt 约束。
@@ -126,13 +126,8 @@ mogo_agent/
 - DeepSeek provider 使用 `model: "deepseek-flash"`、`base_url: "https://api.deepseek.com"` 和 Responses API。
 - 基础拼接提示词映射到 `instructions`；用户输入、历史消息、tool call 和 tool output 映射到 `input` items。
 - 普通函数工具使用 Responses API 的 `function` tool 结构，函数字段位于工具对象顶层。
-- DeepSeek Flash 支持客户端执行的 `tool_search`。Provider adapter 应把本地 `loadSkill` 能力映射为延迟工具加载流程：
-  1. 模型请求加载能力；
-  2. 客户端查询 Skill 注册表；
-  3. 客户端读取 `SKILL.md` 和 Skill-Tool 映射；
-  4. 使用 `tool_search_output` 返回授权的普通工具定义；
-  5. 在完成 call/output 配对后，将 Skill prompt 作为新的系统上下文追加。
-- `tool_search` 仅使用 `execution: "client"`，不得假设 DeepSeek 服务端能够访问本地 Skill 或 Tool 文件。
+- `skill_load` 作为普通 Function Tool 始终暴露。加载成功后，运行时在下一次原子 Provider 请求中追加 Skill prompt，并只加入该 Skill 授权的普通 Function Tools。
+- 当前不依赖 Provider 专有的 `tool_search` 事件；Skill 发现、授权与资源加载全部由本地 C++ Runtime 完成。
 - Provider adapter 必须保留并回放 Responses API 返回的 tool call、tool output 和必要的 reasoning items，保证多轮工具调用契约完整。
 - 业务层不得直接解析供应商原始 SSE 事件；流式事件应先转换为内部稳定事件。
 
@@ -196,7 +191,7 @@ mogo_agent/
 
 - 校验所有 JSON 可解析、ID 唯一、路径存在、manifest 顺序确定。
 - 校验每个普通 Tool 至少关联一个 Skill，所有映射都能解析到真实目录。
-- 校验 `loadSkill` 重复加载幂等、未知 Skill 返回结构化错误、未授权 Tool 不会暴露。
+- 校验 `skill_load` 重复加载幂等、未知 Skill 返回结构化错误、未授权 Tool 不会暴露。
 - 使用固定 fixture 测试 Responses request、tool call/output 配对和流式事件归一化，不在单元测试中调用真实模型。
 - 校验 prompt 拼接结果不包含 API Key 或未选择的用户隐私字段。
 - 共享 runtime 变更必须同时验证 Web 和 React Native 的适配契约。

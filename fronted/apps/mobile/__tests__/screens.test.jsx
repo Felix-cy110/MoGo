@@ -243,6 +243,56 @@ test.each([
   expect(input.props.value).toBe('');
 });
 
+test('MoGo Agent ask_for_input supports an option and resumes the same turn', async () => {
+  const client = {
+    getSettings: jest.fn(async () => ({ apiKeyConfigured: true })),
+    createResponse: jest.fn(async () => ({
+      status: 'requires_input',
+      id: null,
+      text: '',
+      providerTurns: [],
+      inputRequest: {
+        id: 'input-call-1',
+        question: '选择方案',
+        options: [
+          { id: 'simple', label: '简洁方案' },
+          { id: 'full', label: '完整方案' },
+        ],
+        allowCustomInput: true,
+      },
+    })),
+    submitInput: jest.fn(async () => ({
+      status: 'completed',
+      id: 'response-2',
+      text: '已按简洁方案继续',
+      providerTurns: [],
+      inputRequest: null,
+    })),
+  };
+  await render(<MoGoAgentScreen client={client} />);
+  const composer = tree.root.findByProps({
+    accessibilityLabel: i18n.t('mogoAgentInputPlaceholder'),
+  });
+  await act(async () => composer.props.onChangeText('帮我选择'));
+  await act(async () => tree.root.findByProps({
+    accessibilityLabel: i18n.t('mogoAgentSend'),
+  }).props.onPress());
+  expect(JSON.stringify(tree.toJSON())).toContain('选择方案');
+  const options = tree.root.findAll(
+    item => item.props.accessibilityRole === 'radio',
+  );
+  await act(async () => options[0].props.onPress());
+  await act(async () => tree.root.findByProps({
+    accessibilityLabel: i18n.t('mogoAgentInputSubmit'),
+  }).props.onPress());
+  expect(client.submitInput).toHaveBeenCalledWith({
+    requestId: 'input-call-1',
+    selectedOptionId: 'simple',
+    customInput: null,
+  });
+  expect(JSON.stringify(tree.toJSON())).toContain('已按简洁方案继续');
+});
+
 test('MoGo Agent renders assistant Markdown without showing syntax markers', async () => {
   const client = {
     getSettings: jest.fn(async () => ({ apiKeyConfigured: true })),

@@ -110,6 +110,19 @@ void MoGoAgentHttpRoutes::registerRoutes(hv::HttpService& router) {
             return context->sendJson(Json{{"code", "INTERNAL_ERROR"}});
         }
     });
+    router.POST("/api/agent/responses/continue", [this](const HttpContextPtr& context) {
+        context->response->SetHeader("Cache-Control", "no-store");
+        try {
+            return context->sendJson(contracts::mogo_agent::responseJson<Json>(
+                service_.submitInput(contracts::mogo_agent::inputAnswer(body(context)))));
+        } catch (const ApplicationError& error) {
+            context->response->status_code = static_cast<http_status>(error.httpStatus());
+            return context->sendJson(Json{{"code", error.code()}});
+        } catch (const std::exception&) {
+            context->response->status_code = HTTP_STATUS_INTERNAL_SERVER_ERROR;
+            return context->sendJson(Json{{"code", "INTERNAL_ERROR"}});
+        }
+    });
     router.POST("/api/agent/responses/stream",
                 [this](const HttpRequestPtr& request, const HttpResponseWriterPtr& writer) {
                     writer->Begin();
@@ -127,8 +140,45 @@ void MoGoAgentHttpRoutes::registerRoutes(hv::HttpService& router) {
                                 writer->SSEvent(Json{{"text", std::string(delta)}}.dump(), "delta");
                             });
                         if (writer->isConnected()) {
+                            const auto event = result.status == mogo_agent::AgentRunStatus::completed
+                                ? "complete"
+                                : "input_required";
                             writer->SSEvent(
-                                contracts::mogo_agent::responseJson<Json>(result).dump(), "complete");
+                                contracts::mogo_agent::responseJson<Json>(result).dump(), event);
+                        }
+                    } catch (const ApplicationError& error) {
+                        if (writer->isConnected()) {
+                            writer->SSEvent(Json{{"code", error.code()}}.dump(), "error");
+                        }
+                    } catch (const std::exception&) {
+                        if (writer->isConnected()) {
+                            writer->SSEvent(Json{{"code", "INTERNAL_ERROR"}}.dump(), "error");
+                        }
+                    }
+                    writer->End();
+                });
+    router.POST("/api/agent/responses/continue/stream",
+                [this](const HttpRequestPtr& request, const HttpResponseWriterPtr& writer) {
+                    writer->Begin();
+                    writer->WriteStatus(HTTP_STATUS_OK);
+                    writer->WriteHeader("Cache-Control", "no-store");
+                    writer->WriteHeader("Connection", "keep-alive");
+                    writer->WriteHeader("X-Accel-Buffering", "no");
+                    writer->EndHeaders("Content-Type", "text/event-stream");
+
+                    try {
+                        const auto answer = contracts::mogo_agent::inputAnswer(body(request));
+                        const auto result = service_.submitInputStream(
+                            answer, [writer](std::string_view delta) {
+                                if (!writer->isConnected() || delta.empty()) return;
+                                writer->SSEvent(Json{{"text", std::string(delta)}}.dump(), "delta");
+                            });
+                        if (writer->isConnected()) {
+                            const auto event = result.status == mogo_agent::AgentRunStatus::completed
+                                ? "complete"
+                                : "input_required";
+                            writer->SSEvent(
+                                contracts::mogo_agent::responseJson<Json>(result).dump(), event);
                         }
                     } catch (const ApplicationError& error) {
                         if (writer->isConnected()) {

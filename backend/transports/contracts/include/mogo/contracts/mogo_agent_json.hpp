@@ -16,6 +16,47 @@ std::string responseInput(const Json& body) {
     return body.at("input").template get<std::string>();
 }
 
+
+template <typename Json>
+::mogo::mogo_agent::InputAnswer inputAnswer(const Json& body) {
+    if (!body.is_object() || !body.contains("requestId") ||
+        !body.at("requestId").is_string()) {
+        throw core_shared::ApplicationError(400, "VALIDATION_ERROR", "Expected a requestId string");
+    }
+    ::mogo::mogo_agent::InputAnswer answer{
+        .request_id = body.at("requestId").template get<std::string>(),
+    };
+    if (body.contains("selectedOptionId") && !body.at("selectedOptionId").is_null()) {
+        if (!body.at("selectedOptionId").is_string()) {
+            throw core_shared::ApplicationError(400, "VALIDATION_ERROR",
+                                                "Expected selectedOptionId to be a string or null");
+        }
+        answer.selected_option_id = body.at("selectedOptionId").template get<std::string>();
+    }
+    if (body.contains("customInput") && !body.at("customInput").is_null()) {
+        if (!body.at("customInput").is_string()) {
+            throw core_shared::ApplicationError(400, "VALIDATION_ERROR",
+                                                "Expected customInput to be a string or null");
+        }
+        answer.custom_input = body.at("customInput").template get<std::string>();
+    }
+    return answer;
+}
+
+template <typename Json>
+Json inputRequestJson(const ::mogo::mogo_agent::InputRequest& request) {
+    auto options = Json::array();
+    for (const auto& option : request.options) {
+        options.push_back({{"id", option.id}, {"label", option.label}});
+    }
+    return {
+        {"id", request.id},
+        {"question", request.question},
+        {"options", std::move(options)},
+        {"allowCustomInput", request.allow_custom_input},
+    };
+}
+
 template <typename Json>
 ::mogo::mogo_agent::AgentSettings settingsRequest(const Json& body) {
     if (!body.is_object() || !body.contains("apiKey") || !body.at("apiKey").is_string()) {
@@ -65,9 +106,15 @@ Json responseJson(const ::mogo::mogo_agent::AgentRunResult& result) {
         provider_turns.push_back(providerTurnJson<Json>(turn));
     }
     return {
+        {"status", result.status == ::mogo::mogo_agent::AgentRunStatus::completed
+                       ? "completed"
+                       : "requires_input"},
         {"id", result.response.id ? Json(*result.response.id) : Json(nullptr)},
         {"text", result.response.text},
         {"providerTurns", std::move(provider_turns)},
+        {"inputRequest", result.input_request
+                             ? inputRequestJson<Json>(*result.input_request)
+                             : Json(nullptr)},
     };
 }
 

@@ -3,6 +3,8 @@
 #include "migration.hpp"
 #include "mogo/core_shared/sqlite_statement.hpp"
 
+#include <nlohmann/json.hpp>
+
 #include <algorithm>
 #include <chrono>
 #include <cmath>
@@ -67,6 +69,7 @@ void migrateSchema(core_shared::SqliteDatabase& database) {
         bool has_ttft = false;
         bool has_ttlt = false;
         bool has_cache_hit_rate = false;
+        bool has_provider_context = false;
         {
             core_shared::Statement columns(
                 database.handle(), "PRAGMA table_info(mogo_agent_provider_turn_logs)");
@@ -76,9 +79,17 @@ void migrateSchema(core_shared::SqliteDatabase& database) {
                 if (columns.text(1) == "cache_hit_rate") has_cache_hit_rate = true;
             }
         }
+        {
+            core_shared::Statement columns(
+                database.handle(), "PRAGMA table_info(mogo_agent_turn_logs)");
+            while (columns.row()) {
+                if (columns.text(1) == "provider_context_json") has_provider_context = true;
+            }
+        }
         if (!has_ttft) database.execute(addProviderTtftMigration);
         if (!has_ttlt) database.execute(addProviderTtltMigration);
         if (!has_cache_hit_rate) database.execute(addProviderCacheHitRateMigration);
+        if (!has_provider_context) database.execute(addProviderContextMigration);
         database.execute("COMMIT");
     } catch (...) {
         try {
@@ -183,16 +194,18 @@ void SqliteTurnLogRepository::appendNow(const QueuedLog& queued) {
     try {
         core_shared::Statement insert_turn(database_.handle(), R"SQL(
 INSERT INTO mogo_agent_turn_logs
-    (input, output, response_id, status, error_code, created_at, log_date)
-VALUES (?, ?, ?, ?, ?, ?, ?)
+    (input, output, response_id, status, error_code, provider_context_json,
+     created_at, log_date)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?)
 )SQL");
         insert_turn.bind(1, draft.input);
         insert_turn.bind(2, draft.output);
         bindOptional(insert_turn, 3, draft.response_id);
         insert_turn.bind(4, statusValue(draft.status));
         bindOptional(insert_turn, 5, draft.error_code);
-        insert_turn.bind(6, queued.created_at);
-        insert_turn.bind(7, queued.log_date);
+        insert_turn.bind(6, nlohmann::json(draft.provider_context_items_json).dump());
+        insert_turn.bind(7, queued.created_at);
+        insert_turn.bind(8, queued.log_date);
         insert_turn.execute();
 
         const auto id = sqlite3_last_insert_rowid(database_.handle());
@@ -257,7 +270,7 @@ std::vector<ConversationTurn> SqliteTurnLogRepository::listRecentCompletedTurns(
     waitForPendingWrites();
     std::lock_guard lock(database_mutex_);
     core_shared::Statement query(database_.handle(), R"SQL(
-SELECT input, output
+SELECT input, output, provider_context_json
 FROM mogo_agent_turn_logs
 WHERE status = 'completed'
   AND id > COALESCE(
@@ -273,8 +286,20 @@ LIMIT ?
 
     std::vector<ConversationTurn> turns;
     while (query.row()) {
+        const auto provider_context = nlohmann::json::parse(query.text(2), nullptr, false);
+        if (!provider_context.is_array()) {
+            throw std::runtime_error("Invalid persisted MoGo Agent Provider context");
+        }
+        std::vector<std::string> provider_context_items;
+        for (const auto& item : provider_context) {
+            if (!item.is_string()) {
+                throw std::runtime_error("Invalid persisted MoGo Agent Provider context item");
+            }
+            provider_context_items.push_back(item.get<std::string>());
+        }
         turns.push_back({
             .user_message = {.role = AgentMessageRole::user, .content = query.text(0)},
+            .provider_context_items_json = std::move(provider_context_items),
             .assistant_message = {.role = AgentMessageRole::assistant, .content = query.text(1)},
         });
     }

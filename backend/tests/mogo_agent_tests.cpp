@@ -1,11 +1,15 @@
 #include "mogo/core_shared/error.hpp"
 #include "mogo/core_shared/sqlite_database.hpp"
+#include "mogo/core_shared/sqlite_statement.hpp"
 #include "mogo/mogo_agent/application/agent_service.hpp"
 #include "mogo/mogo_agent/application/prompt_composer.hpp"
+#include "mogo/mogo_agent/application/safe_calculator.hpp"
+#include "mogo/mogo_agent/application/tool_runtime.hpp"
 #include "mogo/mogo_agent/deepseek/deepseek_responses_provider.hpp"
 #include "mogo/mogo_agent/json/json_settings_repository.hpp"
 #include "mogo/mogo_agent/prompts/bundled_prompt_loader.hpp"
 #include "mogo/mogo_agent/sqlite/sqlite_turn_log_repository.hpp"
+#include "mogo/mogo_agent/tools/bundled_tool_catalog.hpp"
 
 #include <nlohmann/json.hpp>
 
@@ -19,6 +23,7 @@
 #include <iomanip>
 #include <iostream>
 #include <sstream>
+#include <set>
 #include <stdexcept>
 #include <string>
 #include <utility>
@@ -31,6 +36,30 @@ using namespace mogo::mogo_agent;
 
 void check(bool condition, const char* message) {
     if (!condition) throw std::runtime_error(message);
+}
+
+void checkStrictFunctionSchema(const nlohmann::json& schema) {
+    if (!schema.is_object()) throw std::runtime_error("Function schema must be an object");
+    if (schema.value("type", "") == "object") {
+        check(schema.value("additionalProperties", true) == false,
+              "Strict object schemas must reject additional properties");
+        check(schema.contains("properties") && schema.at("properties").is_object() &&
+                  schema.contains("required") && schema.at("required").is_array(),
+              "Strict object schemas must define properties and required fields");
+        std::set<std::string> required;
+        for (const auto& name : schema.at("required")) {
+            check(name.is_string(), "Strict schema required fields must be strings");
+            required.insert(name.get<std::string>());
+        }
+        check(required.size() == schema.at("properties").size(),
+              "Every strict object property must be required");
+        for (const auto& [name, property] : schema.at("properties").items()) {
+            check(required.contains(name), "Every strict object property must be required");
+            checkStrictFunctionSchema(property);
+        }
+    } else if (schema.value("type", "") == "array" && schema.contains("items")) {
+        checkStrictFunctionSchema(schema.at("items"));
+    }
 }
 
 std::string currentLocalDate() {
@@ -130,6 +159,76 @@ public:
     }
 };
 
+class ScriptedProvider final : public ModelProvider {
+public:
+    std::deque<ProviderCallResult> results;
+    std::vector<ResponseRequest> requests;
+
+    ProviderCallResult createResponse(const ResponseRequest& request) override {
+        requests.push_back(request);
+        if (results.empty()) throw std::runtime_error("Missing scripted Provider result");
+        auto result = std::move(results.front());
+        results.pop_front();
+        return result;
+    }
+};
+
+class FakeToolCatalog final : public ToolCatalog {
+public:
+    FakeToolCatalog() {
+        native_tools = {
+            {.id = "skill_load", .provider_name = "skill_load", .kind = ToolKind::native,
+             .description = "load", .input_schema_json = R"({"type":"object"})"},
+        };
+        regular_tool = {
+            .id = "example_tool",
+            .provider_name = "example_tool",
+            .kind = ToolKind::regular,
+            .description = "example",
+            .input_schema_json = R"({"type":"object"})",
+        };
+        skill = {.id = "example-skill", .prompt = "Example skill prompt",
+                 .tool_ids = {regular_tool.id}};
+    }
+
+    const std::vector<ToolDefinition>& nativeTools() const override { return native_tools; }
+    std::optional<ToolDefinition> toolById(std::string_view id) const override {
+        if (id == native_tools.front().id) return native_tools.front();
+        if (id == regular_tool.id) return regular_tool;
+        return std::nullopt;
+    }
+    std::optional<SkillDefinition> skillById(std::string_view id) const override {
+        return id == skill.id ? std::optional<SkillDefinition>(skill) : std::nullopt;
+    }
+
+    std::vector<ToolDefinition> native_tools;
+    ToolDefinition regular_tool;
+    SkillDefinition skill;
+};
+
+ProviderCallResult toolCallResult(std::string call_id, std::string name,
+                                  std::string arguments_json) {
+    const auto item = nlohmann::json{
+        {"type", "function_call"},
+        {"call_id", call_id},
+        {"name", name},
+        {"arguments", arguments_json},
+    };
+    return {
+        .turn = {.request_json = "{}", .response_json = nlohmann::json{{"output", {item}}}.dump()},
+        .output_items_json = {item.dump()},
+        .tool_calls = {{.call_id = std::move(call_id), .provider_name = std::move(name),
+                        .arguments_json = std::move(arguments_json)}},
+    };
+}
+
+ProviderCallResult textResult(std::string text, std::string id = "response-final") {
+    return {
+        .response = {.id = std::move(id), .text = text},
+        .turn = {.request_json = "{}", .response_json = nlohmann::json{{"output_text", text}}.dump()},
+    };
+}
+
 class ExactTokenEstimator final : public TokenEstimator {
 public:
     std::size_t estimate(std::span<const AgentMessage> messages) const override {
@@ -161,6 +260,7 @@ public:
                 item->status != AgentTurnLogStatus::completed) continue;
             result.push_back({
                 .user_message = {.role = AgentMessageRole::user, .content = item->input},
+                .provider_context_items_json = item->provider_context_items_json,
                 .assistant_message = {.role = AgentMessageRole::assistant, .content = item->output},
             });
         }
@@ -722,6 +822,10 @@ void testTurnLogSqlitePersistence() {
                 },
                 {.request_json = R"({"step":2})", .response_json = R"({"result":2})"},
             },
+            .provider_context_items_json = {
+                R"({"type":"function_call","call_id":"call-1","name":"calc_eval","arguments":"{\"expression\":\"1+1\"}"})",
+                R"({"type":"function_call_output","call_id":"call-1","output":"{\"result\":\"2\"}"})",
+            },
         });
         log_date = currentLocalDate();
         repository.appendAsync({
@@ -760,11 +864,33 @@ void testTurnLogSqlitePersistence() {
 
     settings.save({.api_key = "key"});
     service.createResponse("继续");
-    check(provider.requests.size() == 1 && provider.requests.front().input.size() == 3 &&
-              provider.requests.front().input.at(0).content == "你好" &&
-              provider.requests.front().input.at(1).content == "回答" &&
-              provider.requests.front().input.at(2).content == "继续",
-          "A reopened Agent service must restore the single conversation from completed SQLite turns");
+    const auto& restored_input = provider.requests.front().ordered_input;
+    check(provider.requests.size() == 1 && restored_input.size() == 5 &&
+              restored_input.at(0).kind == ProviderInputItemKind::message &&
+              restored_input.at(0).message.content == "你好" &&
+              nlohmann::json::parse(restored_input.at(1).raw_json).at("type") == "function_call" &&
+              nlohmann::json::parse(restored_input.at(2).raw_json).at("type") == "function_call_output" &&
+              restored_input.at(3).kind == ProviderInputItemKind::message &&
+              restored_input.at(3).message.content == "回答" &&
+              restored_input.at(4).message.content == "继续",
+          "A reopened Agent service must restore Tool context in the single SQLite conversation");
+}
+
+void testProviderContextAuditMigration() {
+    TemporarySettings file;
+    const auto database_path = (file.directory / "v009-mogo.db").string();
+    mogo::core_shared::SqliteDatabase database(database_path);
+    database.execute(readMigration("V005__mogo_agent_turn_logs.sql"));
+    database.execute(readMigration("V009__mogo_agent_provider_context.sql"));
+    database.execute(
+        "INSERT INTO mogo_agent_turn_logs "
+        "(input, output, status, created_at, log_date) VALUES "
+        "('legacy', 'answer', 'completed', '2026-01-01T00:00:00.000Z', '2026-01-01')");
+    mogo::core_shared::Statement query(
+        database.handle(),
+        "SELECT provider_context_json FROM mogo_agent_turn_logs WHERE input = 'legacy'");
+    check(query.row() && query.text(0) == "[]",
+          "V009 must add an empty Provider context to existing Agent turn rows");
 }
 
 void testProviderPerformanceMigration() {
@@ -789,8 +915,9 @@ void testProviderPerformanceMigration() {
         SqliteTurnLogRepository repository(database_path);
         const auto legacy_logs = repository.listByDate(log_date);
         check(legacy_logs.size() == 1 && legacy_logs.front().provider_turns.size() == 1 &&
-                  !legacy_logs.front().provider_turns.front().performance,
-              "Legacy Provider turns must remain readable without invented performance data");
+                  !legacy_logs.front().provider_turns.front().performance &&
+                  repository.listRecentCompletedTurns(1).front().provider_context_items_json.empty(),
+              "Legacy Provider turns must migrate with empty performance and Tool context data");
         repository.appendAsync({
             .input = "measured",
             .output = "answer",
@@ -884,11 +1011,218 @@ void testTurnMessageCursorPagination() {
     expectError("VALIDATION_ERROR", [&] { service.getTurnMessages("0"); });
 }
 
+
+void testBundledNativeToolCatalogAndExecution() {
+    BundledToolCatalog catalog;
+    const auto& tools = catalog.nativeTools();
+    check(tools.size() == 5, "The bundled catalog must expose five native Tools");
+    std::set<std::string> ids;
+    std::set<std::string> provider_names;
+    for (const auto& tool : tools) {
+        ids.insert(tool.id);
+        provider_names.insert(tool.provider_name);
+        check(tool.kind == ToolKind::native && !tool.input_schema_json.empty(),
+              "Every bundled native Tool must include its input schema");
+    }
+    check(ids == std::set<std::string>({"ask_for_input", "calc_eval", "memory_search",
+                                        "skill_load", "time_now"}) &&
+              provider_names == ids,
+          "Bundled native Tool IDs and Provider names mismatch");
+
+    ToolRuntime runtime(catalog);
+    auto memory = nlohmann::json::parse(runtime.execute({
+        .call_id = "memory", .provider_name = "memory_search",
+        .arguments_json = R"({"query":"hello","limit":5})",
+    }).output_json);
+    check(memory.at("available") == false && memory.at("code") == "MEMORY_NOT_READY" &&
+              memory.at("results").empty(),
+          "memory_search must explicitly report that memory is not ready");
+
+    auto calculation = nlohmann::json::parse(runtime.execute({
+        .call_id = "calc", .provider_name = "calc_eval",
+        .arguments_json = R"({"expression":"(12 + 3) * 4"})",
+    }).output_json);
+    check(calculation.at("result") == "60", "calc_eval returned an incorrect result");
+    auto rejected = nlohmann::json::parse(runtime.execute({
+        .call_id = "calc-bad", .provider_name = "calc_eval",
+        .arguments_json = R"({"expression":"1 / 0"})",
+    }).output_json);
+    check(rejected.at("ok") == false &&
+              rejected.at("error").at("code") == "CALC_DIVISION_BY_ZERO",
+          "calc_eval must reject division by zero without executing arbitrary code");
+
+    auto now = nlohmann::json::parse(runtime.execute({
+        .call_id = "time", .provider_name = "time_now", .arguments_json = "{}",
+    }).output_json);
+    check(now.at("localDateTime").is_string() && now.at("utcDateTime").is_string() &&
+              now.at("timezoneOffset").is_string() && now.at("unixTimeMilliseconds").is_number_integer(),
+          "time_now must return local, UTC, timezone, and Unix time fields");
+
+    auto missing_skill = nlohmann::json::parse(runtime.execute({
+        .call_id = "skill", .provider_name = "skill_load",
+        .arguments_json = R"({"skillIds":["missing"]})",
+    }).output_json);
+    check(missing_skill.at("error").at("code") == "SKILL_NOT_FOUND",
+          "skill_load must reject unknown Skills with a structured Tool error");
+}
+
+void testSkillLoadIsIdempotentAndGatesRegularTools() {
+    FakeToolCatalog catalog;
+    ToolRuntime runtime(catalog);
+    check(runtime.availableTools().size() == 1,
+          "Regular Tools must not be available before their Skill is loaded");
+    const ToolCall load{
+        .call_id = "load", .provider_name = "skill_load",
+        .arguments_json = R"({"skillIds":["example-skill"]})",
+    };
+    const auto first = nlohmann::json::parse(runtime.execute(load).output_json);
+    check(first.at("loadedSkillIds") == nlohmann::json::array({"example-skill"}) &&
+              first.at("toolIds") == nlohmann::json::array({"example_tool"}) &&
+              runtime.availableTools().size() == 2 &&
+              runtime.composeInstructions("base").find("Example skill prompt") != std::string::npos,
+          "skill_load must expose only the loaded Skill's regular Tools and prompt");
+    const auto second = nlohmann::json::parse(runtime.execute(load).output_json);
+    check(second.at("loadedSkillIds").empty() &&
+              second.at("alreadyLoadedSkillIds") == nlohmann::json::array({"example-skill"}) &&
+              runtime.availableTools().size() == 2,
+          "skill_load must be idempotent");
+    runtime.clear();
+    check(runtime.availableTools().size() == 1 &&
+              runtime.composeInstructions("base") == "base",
+          "Clearing Agent context must clear loaded Skills and dynamic Tools");
+}
+
+void testProviderSerializesFunctionTools() {
+    FakeHttpTransport transport;
+    DeepSeekResponsesProvider provider(transport);
+    BundledToolCatalog catalog;
+    const ResponseRequest request{
+        .api_key = "key",
+        .input = {{.role = AgentMessageRole::user, .content = "test"}},
+        .tools = catalog.nativeTools(),
+    };
+    provider.createResponse(request);
+    const auto body = nlohmann::json::parse(transport.request.body);
+    check(body.at("tools").size() == 5 && body.at("parallel_tool_calls") == false,
+          "Provider request must expose native Function Tools and disable parallel calls");
+    for (const auto& tool : body.at("tools")) {
+        check(tool.at("type") == "function" && tool.at("name").is_string() &&
+                  tool.at("parameters").is_object() && tool.at("strict") == true,
+              "Provider Function Tool shape mismatch");
+        checkStrictFunctionSchema(tool.at("parameters"));
+    }
+}
+
+void testAgentExecutesToolLoopAndPairsOutputs() {
+    TemporarySettings file;
+    JsonSettingsRepository settings(file.path());
+    settings.save({.api_key = "key"});
+    InMemoryTurnLogRepository logs;
+    BundledToolCatalog catalog;
+    ScriptedProvider provider;
+    provider.results.push_back(toolCallResult("call-calc", "calc_eval",
+                                              R"({"expression":"2 + 3 * 4"})"));
+    provider.results.push_back(textResult("结果是 14"));
+    AgentService service(provider, settings, logs, catalog, "base");
+
+    const auto result = service.createResponse("帮我算一下");
+    check(result.status == AgentRunStatus::completed && result.response.text == "结果是 14" &&
+              result.provider_turns.size() == 2 && provider.requests.size() == 2,
+          "Agent Tool loop must continue until the Provider returns final text");
+    const auto& continuation = provider.requests.at(1).continuation_items_json;
+    check(continuation.size() == 2,
+          "A Tool call must be followed by exactly one matching Tool output");
+    const auto call = nlohmann::json::parse(continuation.at(0));
+    const auto output = nlohmann::json::parse(continuation.at(1));
+    check(call.at("call_id") == "call-calc" && output.at("call_id") == "call-calc" &&
+              output.at("type") == "function_call_output" &&
+              nlohmann::json::parse(output.at("output").get<std::string>()).at("result") == "14" &&
+              logs.logs.size() == 1 && logs.logs.front().provider_turns.size() == 2,
+          "Tool call/output pairing or atomic Provider Turn logging mismatch");
+}
+
+void testToolContextContinuesAcrossAgentTurns() {
+    TemporarySettings file;
+    JsonSettingsRepository settings(file.path());
+    settings.save({.api_key = "key"});
+    InMemoryTurnLogRepository logs;
+    BundledToolCatalog catalog;
+    ScriptedProvider provider;
+    provider.results.push_back(toolCallResult("call-calc", "calc_eval",
+                                              R"({"expression":"6 * 7"})"));
+    provider.results.push_back(textResult("结果是 42", "response-first"));
+    provider.results.push_back(textResult("我记得上一轮计算", "response-second"));
+    AgentService service(provider, settings, logs, catalog, "base");
+
+    service.createResponse("第一轮");
+    service.createResponse("第二轮");
+
+    const auto& input = provider.requests.at(2).ordered_input;
+    check(input.size() == 5 && input.at(0).kind == ProviderInputItemKind::message &&
+              input.at(0).message.role == AgentMessageRole::user &&
+              input.at(0).message.content == "第一轮" &&
+              input.at(1).kind == ProviderInputItemKind::raw_json &&
+              input.at(2).kind == ProviderInputItemKind::raw_json &&
+              input.at(3).kind == ProviderInputItemKind::message &&
+              input.at(3).message.role == AgentMessageRole::assistant &&
+              input.at(3).message.content == "结果是 42" &&
+              input.at(4).kind == ProviderInputItemKind::message &&
+              input.at(4).message.content == "第二轮",
+          "The next Agent turn must replay the complete prior Tool turn in order");
+    const auto call = nlohmann::json::parse(input.at(1).raw_json);
+    const auto output = nlohmann::json::parse(input.at(2).raw_json);
+    check(call.at("type") == "function_call" && call.at("call_id") == "call-calc" &&
+              output.at("type") == "function_call_output" &&
+              output.at("call_id") == "call-calc",
+          "Persisted Tool call/output items must retain their call_id pairing");
+}
+
+void testAskForInputPausesAndContinuesOneTurn() {
+    TemporarySettings file;
+    JsonSettingsRepository settings(file.path());
+    settings.save({.api_key = "key"});
+    InMemoryTurnLogRepository logs;
+    BundledToolCatalog catalog;
+    ScriptedProvider provider;
+    provider.results.push_back(toolCallResult(
+        "call-ask", "ask_for_input",
+        R"({"question":"选择方案","options":[{"id":"simple","label":"简洁"},{"id":"full","label":"完整"}]})"));
+    provider.results.push_back(textResult("已按简洁方案继续"));
+    AgentService service(provider, settings, logs, catalog);
+
+    const auto paused = service.createResponse("帮我决定");
+    check(paused.status == AgentRunStatus::requires_input && paused.input_request &&
+              paused.input_request->options.size() == 2 && logs.logs.empty(),
+          "ask_for_input must pause without persisting a partial Agent turn");
+    expectError("MOGO_AGENT_INPUT_PENDING", [&] { service.createResponse("新的问题"); });
+    const auto completed = service.submitInput({
+        .request_id = paused.input_request->id,
+        .selected_option_id = "simple",
+    });
+    check(completed.status == AgentRunStatus::completed &&
+              completed.response.text == "已按简洁方案继续" && logs.logs.size() == 1 &&
+              completed.provider_turns.size() == 2,
+          "Submitting an ask_for_input answer must resume and complete the same Agent turn");
+    const auto output = nlohmann::json::parse(
+        provider.requests.at(1).continuation_items_json.back());
+    const auto answer = nlohmann::json::parse(output.at("output").get<std::string>());
+    check(output.at("call_id") == "call-ask" && answer.at("selectedOptionId") == "simple" &&
+              answer.at("selectedOptionLabel") == "简洁" && answer.at("customInput").is_null(),
+          "ask_for_input answer must retain the selected option and call_id");
+}
+
+
 }  // namespace
 
 int main() {
     const std::vector<std::pair<std::string, std::function<void()>>> tests = {
         {"bundled base prompt composition", testBundledBasePromptComposition},
+        {"bundled native Tool catalog and execution", testBundledNativeToolCatalogAndExecution},
+        {"Skill loading and regular Tool gating", testSkillLoadIsIdempotentAndGatesRegularTools},
+        {"Provider Function Tool serialization", testProviderSerializesFunctionTools},
+        {"Agent Tool loop and call/output pairing", testAgentExecutesToolLoopAndPairsOutputs},
+        {"Tool context continuity across Agent turns", testToolContextContinuesAcrossAgentTurns},
+        {"ask_for_input pause and continue", testAskForInputPausesAndContinuesOneTurn},
         {"settings persistence and requests", testSettingsPersistenceAndRequests},
         {"provider errors", testProviderErrors},
         {"transient provider retries", testTransientProviderRetries},
@@ -905,6 +1239,7 @@ int main() {
         {"conversation token limit", testConversationTokenLimit},
         {"failed request is not remembered", testFailedRequestDoesNotCreateTurn},
         {"turn log SQLite persistence", testTurnLogSqlitePersistence},
+        {"Provider context audit migration", testProviderContextAuditMigration},
         {"Provider performance migration", testProviderPerformanceMigration},
         {"turn log writes do not block Agent path", testTurnLogWritesDoNotBlockAgentPath},
         {"turn message cursor pagination", testTurnMessageCursorPagination},

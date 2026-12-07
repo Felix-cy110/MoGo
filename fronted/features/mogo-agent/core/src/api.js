@@ -4,16 +4,16 @@ import { createSseDecoder } from './sse.js';
 export const createMoGoAgentApi = (options = {}) => {
   const { baseUrl = '', fetchImpl = globalThis.fetch } = options;
   const request = createJsonRequest({ baseUrl, fetchImpl });
-  const streamRequest = async ({ input, onDelta }) => {
+  const streamRequest = async ({ path, payload, onDelta }) => {
     if (!fetchImpl) throw new Error('fetchImpl is required');
-    const url = `${baseUrl.replace(/\/$/, '')}/agent/responses/stream`;
+    const url = `${baseUrl.replace(/\/$/, '')}${path}`;
     const response = await fetchImpl(url, {
       method: 'POST',
       headers: {
         Accept: 'text/event-stream',
         'Content-Type': 'application/json',
       },
-      body: JSON.stringify({ input }),
+      body: JSON.stringify(payload),
     });
     if (!response.ok) {
       const body = await response.json().catch(() => ({}));
@@ -31,19 +31,23 @@ export const createMoGoAgentApi = (options = {}) => {
     let streamError = null;
     const events = createSseDecoder(({ event, data }) => {
       if (data === '[DONE]') return;
-      let payload;
+      let eventPayload;
       try {
-        payload = JSON.parse(data);
+        eventPayload = JSON.parse(data);
       } catch {
         streamError = new ApiError('MOGO_AGENT_REQUEST_FAILED', 'Invalid streaming response', response.status);
         return;
       }
       if (event === 'delta') {
-        if (payload.text && onDelta) onDelta(payload.text);
-      } else if (event === 'complete') {
-        result = payload;
+        if (eventPayload.text && onDelta) onDelta(eventPayload.text);
+      } else if (event === 'complete' || event === 'input_required') {
+        result = eventPayload;
       } else if (event === 'error') {
-        streamError = new ApiError(payload.code || 'REQUEST_FAILED', payload.message || payload.code || 'Request failed', response.status);
+        streamError = new ApiError(
+          eventPayload.code || 'REQUEST_FAILED',
+          eventPayload.message || eventPayload.code || 'Request failed',
+          response.status,
+        );
       }
     });
 
@@ -81,6 +85,20 @@ export const createMoGoAgentApi = (options = {}) => {
         method: 'POST',
         body: JSON.stringify({ input }),
       }),
-    createResponseStream: streamRequest,
+    createResponseStream: ({ input, onDelta }) => streamRequest({
+      path: '/agent/responses/stream',
+      payload: { input },
+      onDelta,
+    }),
+    submitInput: answer =>
+      request('/agent/responses/continue', {
+        method: 'POST',
+        body: JSON.stringify(answer),
+      }),
+    submitInputStream: ({ answer, onDelta }) => streamRequest({
+      path: '/agent/responses/continue/stream',
+      payload: answer,
+      onDelta,
+    }),
   });
 };
