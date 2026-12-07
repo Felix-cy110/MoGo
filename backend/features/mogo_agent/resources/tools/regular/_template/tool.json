@@ -1,5 +1,6 @@
 {
-  "id": "replaceWithToolId",
+  "id": "replace_with_tool_id",
+  "providerName": "replace_with_tool_id",
   "kind": "regular",
   "version": 1,
   "description": "Describe exactly what the tool does.",

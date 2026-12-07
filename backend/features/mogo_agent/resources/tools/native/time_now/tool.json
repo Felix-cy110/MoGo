@@ -1,0 +1,20 @@
+{
+  "id": "time_now",
+  "providerName": "time_now",
+  "kind": "native",
+  "version": 1,
+  "autonomous": true,
+  "description": "Return the device's current local time, UTC time, timezone offset, and Unix timestamp without using the network.",
+  "inputSchema": { "type": "object", "properties": {}, "required": [], "additionalProperties": false },
+  "outputSchema": {
+    "type": "object",
+    "properties": {
+      "localDateTime": { "type": "string" },
+      "utcDateTime": { "type": "string" },
+      "timezoneOffset": { "type": "string" },
+      "unixTimeMilliseconds": { "type": "integer" }
+    },
+    "required": ["localDateTime", "utcDateTime", "timezoneOffset", "unixTimeMilliseconds"],
+    "additionalProperties": false
+  }
+}

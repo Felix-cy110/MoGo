@@ -3,7 +3,8 @@
 // Keep synchronized with database/migrations/V005__mogo_agent_turn_logs.sql and
 // database/migrations/V006__mogo_agent_provider_performance.sql and
 // database/migrations/V007__mogo_agent_provider_kv_cache.sql and
-// database/migrations/V008__mogo_agent_conversation_reset.sql.
+// database/migrations/V008__mogo_agent_conversation_reset.sql and
+// database/migrations/V009__mogo_agent_provider_context.sql.
 
 namespace mogo::mogo_agent {
 
@@ -15,6 +16,7 @@ CREATE TABLE IF NOT EXISTS mogo_agent_turn_logs (
     response_id TEXT,
     status TEXT NOT NULL CHECK (status IN ('completed', 'failed')),
     error_code TEXT,
+    provider_context_json TEXT NOT NULL DEFAULT '[]',
     created_at TEXT NOT NULL,
     log_date TEXT NOT NULL
 );
@@ -67,6 +69,11 @@ ADD COLUMN cache_hit_rate REAL CHECK (
     cache_hit_rate IS NULL OR
     (cache_hit_rate >= 0.0 AND cache_hit_rate <= 1.0)
 );
+)SQL";
+
+inline constexpr auto addProviderContextMigration = R"SQL(
+ALTER TABLE mogo_agent_turn_logs
+ADD COLUMN provider_context_json TEXT NOT NULL DEFAULT '[]';
 )SQL";
 
 }  // namespace mogo::mogo_agent

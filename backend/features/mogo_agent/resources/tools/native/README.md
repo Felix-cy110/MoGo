@@ -1,5 +1,7 @@
 # Native Tools
 
-原生工具属于 Agent 运行时基础能力，可以由 Agent 自主调用，不要求先加载 Skill。这里只应放发现、加载和编排类工具，不应把所有业务能力标记为原生工具。
+原生工具属于 Agent 运行时基础能力，可以由 Agent 自主调用，不要求先加载 Skill。
 
-当前首个原生工具是 `loadSkill`。DeepSeek provider 会把延迟加载过程映射为 Responses API 的客户端 `tool_search` 流程。
+首批原生工具为 `memory_search`、`time_now`、`calc_eval`、`skill_load` 和 `ask_for_input`。其中 `skill_load` 负责按需追加 Skill prompt 和普通工具；`ask_for_input` 使用暂停/继续协议获取用户选择或自定义输入。
+
+完整目录结构、实现状态和维护规则见上级 [`README.md`](../README.md)。

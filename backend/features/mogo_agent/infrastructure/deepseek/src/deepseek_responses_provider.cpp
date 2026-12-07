@@ -57,12 +57,55 @@ const char* roleName(AgentMessageRole role) {
     return "user";
 }
 
-Json inputJson(const std::vector<AgentMessage>& messages) {
+Json inputJson(const ResponseRequest& request) {
     auto input = Json::array();
-    for (const auto& message : messages) {
-        input.push_back({{"role", roleName(message.role)}, {"content", message.content}});
+    if (!request.ordered_input.empty()) {
+        for (const auto& item : request.ordered_input) {
+            if (item.kind == ProviderInputItemKind::message) {
+                input.push_back({{"role", roleName(item.message.role)},
+                                 {"content", item.message.content}});
+                continue;
+            }
+            const auto raw_item = Json::parse(item.raw_json, nullptr, false);
+            if (!raw_item.is_object()) {
+                throw ApplicationError(500, "MOGO_AGENT_TOOL_CONTEXT_INVALID",
+                                       "Persisted Agent Tool context contains invalid JSON");
+            }
+            input.push_back(raw_item);
+        }
+    } else {
+        for (const auto& message : request.input) {
+            input.push_back({{"role", roleName(message.role)}, {"content", message.content}});
+        }
+    }
+    for (const auto& item_json : request.continuation_items_json) {
+        const auto item = Json::parse(item_json, nullptr, false);
+        if (!item.is_object()) {
+            throw ApplicationError(500, "MOGO_AGENT_TOOL_CONTEXT_INVALID",
+                                   "Agent Tool context contains invalid JSON");
+        }
+        input.push_back(item);
     }
     return input;
+}
+
+Json toolsJson(const std::vector<ToolDefinition>& tools) {
+    auto result = Json::array();
+    for (const auto& tool : tools) {
+        const auto parameters = Json::parse(tool.input_schema_json, nullptr, false);
+        if (!parameters.is_object()) {
+            throw ApplicationError(500, "MOGO_AGENT_TOOL_DEFINITION_INVALID",
+                                   "Agent Tool definition contains invalid JSON Schema");
+        }
+        result.push_back({
+            {"type", "function"},
+            {"name", tool.provider_name},
+            {"description", tool.description},
+            {"parameters", parameters},
+            {"strict", true},
+        });
+    }
+    return result;
 }
 
 HttpRequest makeRequest(const ResponseRequest& request, const DeepSeekSettings& settings,
@@ -70,7 +113,11 @@ HttpRequest makeRequest(const ResponseRequest& request, const DeepSeekSettings& 
     OrderedJson body;
     if (!request.instructions.empty()) body["instructions"] = request.instructions;
     body["model"] = settings.model;
-    body["input"] = inputJson(request.input);
+    body["input"] = inputJson(request);
+    if (!request.tools.empty()) {
+        body["tools"] = toolsJson(request.tools);
+        body["parallel_tool_calls"] = false;
+    }
     body["stream"] = stream;
     return {
         .url = settings.endpoint,
@@ -82,6 +129,37 @@ HttpRequest makeRequest(const ResponseRequest& request, const DeepSeekSettings& 
         .body = body.dump(),
         .timeout_seconds = settings.timeout_seconds,
     };
+}
+
+std::vector<std::string> outputItems(const Json& body) {
+    std::vector<std::string> result;
+    if (!body.contains("output") || !body.at("output").is_array()) return result;
+    for (const auto& item : body.at("output")) {
+        if (item.is_object()) result.push_back(item.dump());
+    }
+    return result;
+}
+
+std::vector<ToolCall> toolCalls(const Json& body) {
+    std::vector<ToolCall> result;
+    if (!body.contains("output") || !body.at("output").is_array()) return result;
+    for (const auto& item : body.at("output")) {
+        if (!item.is_object() || item.value("type", "") != "function_call" ||
+            !item.contains("call_id") || !item.at("call_id").is_string() ||
+            !item.contains("name") || !item.at("name").is_string() ||
+            !item.contains("arguments")) {
+            continue;
+        }
+        const auto& arguments = item.at("arguments");
+        const auto arguments_json = arguments.is_string() ? arguments.get<std::string>()
+                                                          : arguments.dump();
+        result.push_back({
+            .call_id = item.at("call_id").get<std::string>(),
+            .provider_name = item.at("name").get<std::string>(),
+            .arguments_json = arguments_json,
+        });
+    }
+    return result;
 }
 
 bool isRetryableStatus(int status) {
@@ -206,8 +284,10 @@ ProviderCallResult DeepSeekResponsesProvider::createResponse(const ResponseReque
         throw ApplicationError(502, "MOGO_AGENT_REQUEST_FAILED", "DeepSeek returned invalid JSON");
     }
     const auto text = outputText(body);
-    if (text.empty()) {
-        throw ApplicationError(502, "MOGO_AGENT_EMPTY_RESPONSE", "DeepSeek returned no output text");
+    const auto calls = toolCalls(body);
+    if (text.empty() && calls.empty()) {
+        throw ApplicationError(502, "MOGO_AGENT_EMPTY_RESPONSE",
+                               "DeepSeek returned neither output text nor Tool calls");
     }
     const auto response_observed_at = PerformanceClock::now();
 
@@ -221,6 +301,8 @@ ProviderCallResult DeepSeekResponsesProvider::createResponse(const ResponseReque
             .performance = providerPerformance(
                 started_at, response_observed_at, response_observed_at, body),
         },
+        .output_items_json = outputItems(body),
+        .tool_calls = calls,
     };
 }
 
@@ -313,13 +395,14 @@ ProviderCallResult DeepSeekResponsesProvider::createResponseStream(
             if (delay > 0) std::this_thread::sleep_for(std::chrono::milliseconds(delay));
             continue;
         }
-        if (text.empty()) {
-            throw ApplicationError(502, "MOGO_AGENT_EMPTY_RESPONSE",
-                                   "DeepSeek returned no output text");
-        }
         if (!has_completed_response) {
             throw ApplicationError(502, "MOGO_AGENT_REQUEST_FAILED",
                                    "DeepSeek returned no completed streaming response");
+        }
+        const auto calls = toolCalls(completed_response);
+        if (text.empty() && calls.empty()) {
+            throw ApplicationError(502, "MOGO_AGENT_EMPTY_RESPONSE",
+                                   "DeepSeek returned neither output text nor Tool calls");
         }
         const auto fallback_observed_at = PerformanceClock::now();
         const auto first_observed_at = first_output_at.value_or(fallback_observed_at);
@@ -333,6 +416,8 @@ ProviderCallResult DeepSeekResponsesProvider::createResponseStream(
                 .performance = providerPerformance(
                     started_at, first_observed_at, last_observed_at, completed_response),
             },
+            .output_items_json = outputItems(completed_response),
+            .tool_calls = std::move(calls),
         };
     }
     throw ApplicationError(502, "MOGO_AGENT_REQUEST_FAILED", "DeepSeek request failed");

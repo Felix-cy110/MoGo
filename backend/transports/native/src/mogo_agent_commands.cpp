@@ -17,6 +17,10 @@ nlohmann::json mogoAgentCommand(mogo_agent::AgentService& service, const std::st
         return contracts::mogo_agent::responseJson<nlohmann::json>(
             service.createResponse(contracts::mogo_agent::responseInput(body)));
     }
+    if (method == "submitInput") {
+        return contracts::mogo_agent::responseJson<nlohmann::json>(
+            service.submitInput(contracts::mogo_agent::inputAnswer(body)));
+    }
     if (method == "getTurnLogs") {
         if (!body.contains("date") || !body.at("date").is_string()) {
             throw core_shared::ApplicationError(400, "VALIDATION_ERROR", "Expected a date string");

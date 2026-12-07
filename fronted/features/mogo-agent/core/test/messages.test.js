@@ -189,6 +189,17 @@ test('sends Agent requests through the local backend contract', async () => {
   });
   assert.equal(calls[6][0], '/api/agent/responses');
   assert.deepEqual(JSON.parse(calls[6][1].body), { input: '你好' });
+  await api.submitInput({
+    requestId: 'input-call-1',
+    selectedOptionId: 'simple',
+    customInput: null,
+  });
+  assert.equal(calls[7][0], '/api/agent/responses/continue');
+  assert.deepEqual(JSON.parse(calls[7][1].body), {
+    requestId: 'input-call-1',
+    selectedOptionId: 'simple',
+    customInput: null,
+  });
   assert.equal(mogoAgentErrorKey({ code: 'MOGO_AGENT_EMPTY_RESPONSE' }), 'mogoAgentEmptyResponse');
   assert.equal(
     mogoAgentErrorKey({ code: 'MOGO_AGENT_CONTEXT_TOO_LARGE' }),
@@ -202,6 +213,47 @@ test('sends Agent requests through the local backend contract', async () => {
     mogoAgentErrorKey({ code: 'MOGO_AGENT_AUTH_FAILED' }),
     'mogoAgentAuthFailed',
   );
+});
+
+test('returns an ask_for_input request and submits the answer through the continuation stream', async () => {
+  const responses = [
+    'event: input_required\ndata: {"status":"requires_input","id":null,"text":"","providerTurns":[{"requestJson":"{}","responseJson":"{}"}],"inputRequest":{"id":"input-call-1","question":"选择方案","options":[{"id":"simple","label":"简洁"}],"allowCustomInput":true}}\n\n',
+    'event: complete\ndata: {"status":"completed","id":"response-2","text":"已继续","providerTurns":[],"inputRequest":null}\n\n',
+  ];
+  const calls = [];
+  const api = createMoGoAgentApi({
+    baseUrl: '/api',
+    fetchImpl: async (url, options) => {
+      calls.push([url, options]);
+      const encoded = new TextEncoder().encode(responses.shift());
+      let read = false;
+      return {
+        ok: true,
+        status: 200,
+        body: {
+          getReader: () => ({
+            read: async () => {
+              if (read) return { done: true };
+              read = true;
+              return { done: false, value: encoded };
+            },
+            cancel: async () => {},
+          }),
+        },
+      };
+    },
+  });
+
+  const paused = await api.createResponseStream({ input: '帮我选择' });
+  assert.equal(paused.status, 'requires_input');
+  assert.equal(paused.inputRequest.question, '选择方案');
+  const completed = await api.submitInputStream({
+    answer: { requestId: paused.inputRequest.id, selectedOptionId: 'simple', customInput: null },
+  });
+  assert.equal(completed.status, 'completed');
+  assert.equal(completed.text, '已继续');
+  assert.equal(calls[0][0], '/api/agent/responses/stream');
+  assert.equal(calls[1][0], '/api/agent/responses/continue/stream');
 });
 
 test('streams Agent response deltas and returns the completed Provider trace', async () => {

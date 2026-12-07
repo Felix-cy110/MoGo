@@ -1,0 +1,27 @@
+{
+  "id": "memory_search",
+  "providerName": "memory_search",
+  "kind": "native",
+  "version": 1,
+  "autonomous": true,
+  "description": "Search MoGo Agent long-term memory for information relevant to the current request. Memory search is not available yet.",
+  "inputSchema": {
+    "type": "object",
+    "properties": {
+      "query": { "type": "string", "minLength": 1, "maxLength": 2000 },
+      "limit": { "type": "integer", "minimum": 1, "maximum": 20 }
+    },
+    "required": ["query", "limit"],
+    "additionalProperties": false
+  },
+  "outputSchema": {
+    "type": "object",
+    "properties": {
+      "available": { "type": "boolean" },
+      "code": { "type": "string" },
+      "results": { "type": "array" }
+    },
+    "required": ["available", "code", "results"],
+    "additionalProperties": false
+  }
+}

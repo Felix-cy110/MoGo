@@ -1,0 +1,32 @@
+{
+  "id": "skill_load",
+  "providerName": "skill_load",
+  "kind": "native",
+  "version": 1,
+  "autonomous": true,
+  "description": "Load one or more MoGo Agent skills and expose only the regular tools authorized for those skills.",
+  "inputSchema": {
+    "type": "object",
+    "properties": {
+      "skillIds": {
+        "type": "array",
+        "items": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "minItems": 1,
+        "maxItems": 16,
+        "uniqueItems": true
+      }
+    },
+    "required": ["skillIds"],
+    "additionalProperties": false
+  },
+  "outputSchema": {
+    "type": "object",
+    "properties": {
+      "loadedSkillIds": { "type": "array", "items": { "type": "string" } },
+      "alreadyLoadedSkillIds": { "type": "array", "items": { "type": "string" } },
+      "toolIds": { "type": "array", "items": { "type": "string" } }
+    },
+    "required": ["loadedSkillIds", "alreadyLoadedSkillIds", "toolIds"],
+    "additionalProperties": false
+  }
+}

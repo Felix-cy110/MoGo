@@ -20,7 +20,10 @@ public:
 
     void restore(std::vector<ConversationTurn> turns);
     std::vector<AgentMessage> prepare(std::string current_input);
-    void record(std::string user_input, const AgentResponse& response);
+    [[nodiscard]] std::vector<ProviderInputItem> orderedInput(
+        const std::string& current_input) const;
+    void record(std::string user_input, const AgentResponse& response,
+                std::vector<std::string> provider_context_items_json = {});
     void clear() noexcept;
     [[nodiscard]] std::size_t completedTurns() const noexcept { return turns_.size(); }
 

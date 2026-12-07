@@ -27,6 +27,7 @@
 #include "mogo/mogo_agent/libhv/libhv_http_transport.hpp"
 #include "mogo/mogo_agent/prompts/bundled_prompt_loader.hpp"
 #include "mogo/mogo_agent/sqlite/sqlite_turn_log_repository.hpp"
+#include "mogo/mogo_agent/tools/bundled_tool_catalog.hpp"
 #endif
 #include <atomic>
 #include <chrono>
@@ -109,9 +110,10 @@ int main(int argc, char** argv) {
         mogo::mogo_agent::JsonSettingsRepository agent_settings_repository(options.agent_settings);
         mogo::mogo_agent::SqliteTurnLogRepository agent_log_repository(options.database);
         mogo::mogo_agent::DeepSeekResponsesProvider agent_provider(agent_http_transport);
+        mogo::mogo_agent::BundledToolCatalog agent_tool_catalog;
         mogo::mogo_agent::AgentService agent_service(
             agent_provider, agent_settings_repository, agent_log_repository,
-            mogo::mogo_agent::loadBundledBasePrompt());
+            agent_tool_catalog, mogo::mogo_agent::loadBundledBasePrompt());
         mogo::http::MoGoAgentHttpRoutes agent_routes(agent_service);
         agent_routes.registerRoutes(router);
 #endif

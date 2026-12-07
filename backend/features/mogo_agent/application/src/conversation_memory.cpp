@@ -39,9 +39,32 @@ std::vector<AgentMessage> ConversationMemory::prepare(std::string current_input)
     return messages;
 }
 
-void ConversationMemory::record(std::string user_input, const AgentResponse& response) {
+std::vector<ProviderInputItem> ConversationMemory::orderedInput(
+    const std::string& current_input) const {
+    std::vector<ProviderInputItem> items;
+    for (const auto& turn : turns_) {
+        items.push_back({.kind = ProviderInputItemKind::message, .message = turn.user_message});
+        for (const auto& item_json : turn.provider_context_items_json) {
+            items.push_back({
+                .kind = ProviderInputItemKind::raw_json,
+                .raw_json = item_json,
+            });
+        }
+        items.push_back({.kind = ProviderInputItemKind::message, .message = turn.assistant_message});
+    }
+    items.push_back({
+        .kind = ProviderInputItemKind::message,
+        .message = {.role = AgentMessageRole::user, .content = current_input},
+    });
+    return items;
+}
+
+void ConversationMemory::record(
+    std::string user_input, const AgentResponse& response,
+    std::vector<std::string> provider_context_items_json) {
     turns_.push_back({
         .user_message = {.role = AgentMessageRole::user, .content = std::move(user_input)},
+        .provider_context_items_json = std::move(provider_context_items_json),
         .assistant_message = {.role = AgentMessageRole::assistant, .content = response.text},
     });
     while (turns_.size() > limits_.max_completed_turns) turns_.pop_front();
@@ -53,9 +76,12 @@ void ConversationMemory::clear() noexcept {
 
 std::vector<AgentMessage> ConversationMemory::assemble(const std::string& current_input) const {
     std::vector<AgentMessage> messages;
-    messages.reserve(turns_.size() * 2 + 1);
+    messages.reserve(turns_.size() * 3 + 1);
     for (const auto& turn : turns_) {
         messages.push_back(turn.user_message);
+        for (const auto& item_json : turn.provider_context_items_json) {
+            messages.push_back({.role = AgentMessageRole::assistant, .content = item_json});
+        }
         messages.push_back(turn.assistant_message);
     }
     messages.push_back({.role = AgentMessageRole::user, .content = current_input});

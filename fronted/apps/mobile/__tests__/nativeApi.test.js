@@ -64,6 +64,15 @@ test('native adapter keeps shared Hook method contracts without fetch', async ()
     'agent.createResponse',
     '{"input":"你好"}',
   );
+  await apis.agent.submitInput({
+    requestId: 'input-call-1',
+    selectedOptionId: 'simple',
+    customInput: null,
+  });
+  expect(bridge.execute).toHaveBeenLastCalledWith(
+    'agent.submitInput',
+    '{"requestId":"input-call-1","selectedOptionId":"simple","customInput":null}',
+  );
 });
 
 test('native errors preserve codes for shared modal feedback', async () => {

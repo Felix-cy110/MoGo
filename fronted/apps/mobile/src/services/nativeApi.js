@@ -57,6 +57,7 @@ export const createNativeApis = bridge => {
       getTurnLogs: date => call('agent.getTurnLogs', { date }),
       saveSettings: apiKey => call('agent.saveSettings', { apiKey }),
       createResponse: payload => call('agent.createResponse', payload),
+      submitInput: payload => call('agent.submitInput', payload),
     }),
     backup: Object.freeze({
       exportData: password => call('backup.exportData', { password }),

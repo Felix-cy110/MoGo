@@ -1,6 +1,6 @@
 # DeepSeek Provider
 
-该适配器负责连接 DeepSeek 官方 Responses API。当前同时支持完整响应和 SSE 流式响应，并在两种模式下复用短期记忆回放；后续 Agent Loop 和工具调用继续建立在同一 Provider 契约上。
+该适配器负责连接 DeepSeek 官方 Responses API。当前同时支持完整响应和 SSE 流式响应，并在两种模式下复用短期记忆、Function Calling 与 Agent Tool Loop 契约。
 
 ## 固定边界
 
@@ -25,4 +25,4 @@ Application service 会把保留的历史 Turn 和当前用户输入整理为有
 
 非流式请求允许 DeepSeek 通过空行保活并等待模型调度，因此 provider 的读取超时必须覆盖官方 10 分钟等待窗口。对于 `408`、`429`、`500`、`502`、`503` 和 `504`，provider 进行有限次数的短暂退避重试；鉴权、余额和请求格式错误不重试，并映射为稳定的业务错误码。
 
-DeepSeek Flash 的延迟工具加载使用客户端 `tool_search`。本地 runtime 读取 Skill 和 Tool 注册信息，并以 `tool_search_output` 返回工具定义；DeepSeek 服务端不访问本地文件。
+`skill_load` 作为原生 Function Tool 始终暴露。模型调用后由本地 C++ Runtime 读取打包的 Skill、Prompt 和 Tool 注册关系；下一次原子 Provider 请求会追加已加载 Skill 的 Prompt，并只暴露该 Skill 授权的普通 Function Tools。当前实现不依赖 Provider 专有的 `tool_search` 或 `tool_search_output`，DeepSeek 服务端也不会访问本地文件。

@@ -1,0 +1,20 @@
+{
+  "id": "calc_eval",
+  "providerName": "calc_eval",
+  "kind": "native",
+  "version": 1,
+  "autonomous": true,
+  "description": "Safely evaluate a finite arithmetic expression using numbers, parentheses, +, -, *, /, %, and ^. It never executes code.",
+  "inputSchema": {
+    "type": "object",
+    "properties": { "expression": { "type": "string", "minLength": 1, "maxLength": 1000 } },
+    "required": ["expression"],
+    "additionalProperties": false
+  },
+  "outputSchema": {
+    "type": "object",
+    "properties": { "expression": { "type": "string" }, "result": { "type": "string" } },
+    "required": ["expression", "result"],
+    "additionalProperties": false
+  }
+}

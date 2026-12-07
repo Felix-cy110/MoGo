@@ -11,6 +11,7 @@ import { useAgentTurnHistory } from '@mogo/mogo-agent-react';
 import { AppControls } from '../../components/AppControls';
 import { NoticeDialog } from '../../components/NoticeDialog';
 import { AgentConversation } from './components/AgentConversation';
+import { AgentInputDialog } from './components/AgentInputDialog';
 import { AgentTurnLog } from './components/AgentTurnLog';
 
 const mogoAgentClient = createMoGoAgentApi({ baseUrl: '/api' });
@@ -39,9 +40,11 @@ export function MoGoAgentScreen({ onBack, onOpenProfile, onOpenSettings, client 
   const sendingRef = useRef(false);
   const [clearingContext, setClearingContext] = useState(false);
   const [noticeKey, setNoticeKey] = useState(null);
+  const [pendingInput, setPendingInput] = useState(null);
+  const [submittingInput, setSubmittingInput] = useState(false);
   const selectedLogDateRef = useRef(logDate);
   const language = i18n.resolvedLanguage || i18n.language;
-  const canSend = draft.trim().length > 0 && !busy && !clearingContext && !turnHistoryLoading;
+  const canSend = draft.trim().length > 0 && !busy && !pendingInput && !clearingContext && !turnHistoryLoading;
 
   useEffect(() => {
     document.title = `${t('mogoAgentTitle')} · ${t('toolboxName')}`;
@@ -97,6 +100,8 @@ export function MoGoAgentScreen({ onBack, onOpenProfile, onOpenSettings, client 
     setClearingContext(true);
     try {
       await client.clearContext();
+      if (pendingInput) removeTurn(pendingInput.turnId);
+      setPendingInput(null);
       setNoticeKey('mogoAgentContextCleared');
     } catch {
       setNoticeKey('mogoAgentClearContextFailed');
@@ -133,13 +138,21 @@ export function MoGoAgentScreen({ onBack, onOpenProfile, onOpenSettings, client 
           output: `${turn.output || ''}${delta}`,
         })),
       });
-      updateTurn(turnId, {
-        providerTurns: response.providerTurns,
-        responseId: response.id,
-        output: response.text,
-        status: 'complete',
-      });
-      void syncCompletedTurn(turnId, turnDate);
+      if (response.status === 'requires_input' && response.inputRequest) {
+        updateTurn(turnId, {
+          providerTurns: response.providerTurns,
+          status: 'pending',
+        });
+        setPendingInput({ turnId, turnDate, request: response.inputRequest });
+      } else {
+        updateTurn(turnId, {
+          providerTurns: response.providerTurns,
+          responseId: response.id,
+          output: response.text,
+          status: 'complete',
+        });
+        void syncCompletedTurn(turnId, turnDate);
+      }
     } catch (error) {
       const errorKey = mogoAgentErrorKey(error);
       if (turnId) {
@@ -155,6 +168,36 @@ export function MoGoAgentScreen({ onBack, onOpenProfile, onOpenSettings, client 
     } finally {
       sendingRef.current = false;
       setBusy(false);
+    }
+  };
+
+  const submitRequestedInput = async answer => {
+    if (!pendingInput || submittingInput) return;
+    setSubmittingInput(true);
+    const { turnId, turnDate } = pendingInput;
+    try {
+      const response = await client.submitInputStream({
+        answer,
+        onDelta: delta => updateTurn(turnId, turn => ({
+          output: `${turn.output || ''}${delta}`,
+        })),
+      });
+      updateTurn(turnId, { providerTurns: response.providerTurns });
+      if (response.status === 'requires_input' && response.inputRequest) {
+        setPendingInput({ turnId, turnDate, request: response.inputRequest });
+      } else {
+        updateTurn(turnId, {
+          responseId: response.id,
+          output: response.text,
+          status: 'complete',
+        });
+        setPendingInput(null);
+        void syncCompletedTurn(turnId, turnDate);
+      }
+    } catch (error) {
+      setNoticeKey(mogoAgentErrorKey(error));
+    } finally {
+      setSubmittingInput(false);
     }
   };
 
@@ -222,6 +265,11 @@ export function MoGoAgentScreen({ onBack, onOpenProfile, onOpenSettings, client 
           clearingContext={clearingContext}
         />
       </div>
+      <AgentInputDialog
+        request={pendingInput?.request || null}
+        submitting={submittingInput}
+        onSubmit={submitRequestedInput}
+      />
       <NoticeDialog
         title={noticeKey ? t(noticeKey) : null}
         confirmLabel={t('confirm')}

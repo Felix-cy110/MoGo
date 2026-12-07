@@ -21,6 +21,7 @@
 #include "mogo/mogo_agent/json/json_settings_repository.hpp"
 #include "mogo/mogo_agent/prompts/bundled_prompt_loader.hpp"
 #include "mogo/mogo_agent/sqlite/sqlite_turn_log_repository.hpp"
+#include "mogo/mogo_agent/tools/bundled_tool_catalog.hpp"
 #endif
 
 namespace mogo::native {
@@ -48,6 +49,7 @@ struct NativeCore::Impl {
     std::unique_ptr<mogo_agent::JsonSettingsRepository> agent_settings_repository;
     std::unique_ptr<mogo_agent::SqliteTurnLogRepository> agent_log_repository;
     std::unique_ptr<mogo_agent::DeepSeekResponsesProvider> agent_provider;
+    mogo_agent::BundledToolCatalog agent_tool_catalog;
     std::unique_ptr<mogo_agent::AgentService> agent;
 #endif
     explicit Impl(const std::filesystem::path& data_directory
@@ -93,7 +95,7 @@ struct NativeCore::Impl {
             agent_provider = std::make_unique<mogo_agent::DeepSeekResponsesProvider>(*agent_http_transport);
             agent = std::make_unique<mogo_agent::AgentService>(
                 *agent_provider, *agent_settings_repository, *agent_log_repository,
-                mogo_agent::loadBundledBasePrompt());
+                agent_tool_catalog, mogo_agent::loadBundledBasePrompt());
         }
 #endif
     }
