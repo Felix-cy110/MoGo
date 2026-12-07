@@ -1,7 +1,7 @@
-#include "mogo/mogo_agent/application/tool_runtime.hpp"
+#include "mogo/mogo_agent/application/tools/tool_runtime.hpp"
 
 #include "mogo/core_shared/error.hpp"
-#include "mogo/mogo_agent/application/safe_calculator.hpp"
+#include "mogo/mogo_agent/application/tools/safe_calculator.hpp"
 
 #include <nlohmann/json.hpp>
 

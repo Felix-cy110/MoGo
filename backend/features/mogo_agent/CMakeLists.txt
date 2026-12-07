@@ -5,9 +5,9 @@ add_library(mogo_agent_application
   application/src/agent_service.cpp
   application/src/conversation_memory.cpp
   application/src/prompt_composer.cpp
-  application/src/safe_calculator.cpp
+  application/src/tools/safe_calculator.cpp
   application/src/token_estimator.cpp
-  application/src/tool_runtime.cpp
+  application/src/tools/tool_runtime.cpp
 )
 target_include_directories(mogo_agent_application PUBLIC application/include)
 target_link_libraries(mogo_agent_application

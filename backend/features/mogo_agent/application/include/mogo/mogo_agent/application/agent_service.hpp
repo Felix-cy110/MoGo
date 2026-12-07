@@ -3,7 +3,7 @@
 #include "mogo/mogo_agent/application/conversation_memory.hpp"
 #include "mogo/mogo_agent/application/model_provider.hpp"
 #include "mogo/mogo_agent/application/settings_repository.hpp"
-#include "mogo/mogo_agent/application/tool_runtime.hpp"
+#include "mogo/mogo_agent/application/tools/tool_runtime.hpp"
 #include "mogo/mogo_agent/application/turn_log_repository.hpp"
 
 #include <cstddef>

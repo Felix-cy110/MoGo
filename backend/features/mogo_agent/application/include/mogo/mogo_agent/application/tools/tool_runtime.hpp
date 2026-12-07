@@ -1,6 +1,6 @@
 #pragma once
 
-#include "mogo/mogo_agent/application/tool_catalog.hpp"
+#include "mogo/mogo_agent/application/tools/tool_catalog.hpp"
 
 #include <optional>
 #include <set>

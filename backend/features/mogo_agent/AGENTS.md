@@ -22,18 +22,22 @@
 
 ```text
 mogo_agent/
-├── domain/                 平台无关的 Agent 模型
-├── application/            用例、Provider 接口和后续运行时编排
-├── infrastructure/         DeepSeek 与具体网络适配
+├── domain/                       平台无关的 Agent 模型
+├── application/
+│   └── src/tools/                Tool 的平台无关执行逻辑
+├── infrastructure/
+│   ├── deepseek/                 Provider 适配
+│   └── tools/                    Tool、Skill 与注册表的构建期装载
 ├── resources/
-│   ├── config/             模型、提供方配置和空凭据示例
-│   ├── prompts/            可查看、可修改、按清单拼接的提示词
-│   ├── skills/             按需加载的技能定义
+│   ├── config/                   模型、提供方配置和空凭据示例
+│   ├── prompts/                  可查看、可修改、按清单拼接的提示词
+│   ├── skills/                   按需加载的技能定义
 │   ├── tools/
-│   ├── native/             Agent 可自主调用的原生/系统工具
-│   └── regular/            必须由技能授权的普通工具
-│   └── registries/         技能与工具等多对多注册关系
-└── CMakeLists.txt           独立 Feature Target
+│   │   ├── README.md             Tool 目录与当前状态
+│   │   ├── native/               Agent 可自主调用的原生/系统工具
+│   │   └── regular/              必须由技能授权的普通工具
+│   └── registries/               Skill 与普通 Tool 的多对多注册关系
+└── CMakeLists.txt                 独立 Feature Target
 ```
 
 - `resources/config` 只放非敏感配置和空值凭据示例。真实 API Key 或用户隐私数据不得出现在仓库配置文件中。
@@ -94,6 +98,7 @@ mogo_agent/
 
 ### Tool 契约
 
+- `resources/tools/README.md` 是 Tool 目录结构和当前实现状态的事实来源；新增、删除、重命名或改变 Tool 完成状态时必须同步更新。
 - 每个工具目录必须包含 `tool.json` 和 `TOOL.md`。
 - `tool.json` 必须提供稳定 `id`、`kind`、版本、描述、JSON Schema 输入和输出。
 - Tool ID 使用小写 snake_case，并满足提供方的函数命名约束；`providerName` 是 Provider 函数名，当前内置 Tool 与稳定 ID 保持一致。

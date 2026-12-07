@@ -8,6 +8,7 @@
 | --- | --- |
 | `domain` | 平台无关的请求与响应模型 |
 | `application` | Agent 用例与模型提供方接口 |
+| `application/src/tools` | 原生 Tool 的平台无关执行逻辑 |
 | `infrastructure/prompts` | 按 manifest 装载构建内置的基础提示词 |
 | `infrastructure/tools` | 装载构建内置的 Tool、Skill 和授权注册表 |
 | `infrastructure/deepseek` | Responses API 请求构造、响应解析和错误归一化 |
@@ -16,6 +17,7 @@
 | `resources/config` | DeepSeek 官方提供方与模型的非敏感配置 |
 | `resources/prompts` | 基础系统提示词、Agent 认知和用户认知模板 |
 | `resources/skills` | 可按需加载的 Skill |
+| `resources/tools` | Tool 统一目录、状态文档和分类入口 |
 | `resources/tools/native` | Agent 可自主调用的原生/系统工具 |
 | `resources/tools/regular` | 只有关联 Skill 激活后才能使用的普通工具 |
 | `resources/registries` | Skill 与普通 Tool 的多对多关系 |
