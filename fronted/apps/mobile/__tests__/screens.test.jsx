@@ -661,6 +661,7 @@ test('finance requires Other notes and shows budget alerts after insertion', asy
   const api = {
     getCategories: async () => categories,
     getDashboard: async () => dashboard,
+    saveBudget: jest.fn(async () => {}),
     addExpense: jest.fn(async () => ({
       alerts: [{ thresholdPercent: 100, messageKey: 'alert.budget.exceeded' }],
     })),
@@ -679,6 +680,7 @@ test('finance requires Other notes and shows budget alerts after insertion', asy
       .find(item => item.props.title === i18n.t('submit'))
       .props.onPress();
   await act(async () => submit());
+  expect(api.saveBudget).not.toHaveBeenCalled();
   expect(api.addExpense).not.toHaveBeenCalled();
   expect(Alert.alert).toHaveBeenLastCalledWith(
     i18n.t('noteRequired'),
@@ -690,6 +692,10 @@ test('finance requires Other notes and shows budget alerts after insertion', asy
     tree.root.findAllByType(TextInput)[2].props.onChangeText('说明'),
   );
   await act(async () => submit());
+  expect(api.saveBudget).toHaveBeenCalledWith('2026-11-19', 10000);
+  expect(api.saveBudget.mock.invocationCallOrder[0]).toBeLessThan(
+    api.addExpense.mock.invocationCallOrder[0],
+  );
   expect(api.addExpense).toHaveBeenCalledWith(
     expect.objectContaining({
       date: '2026-11-19',
