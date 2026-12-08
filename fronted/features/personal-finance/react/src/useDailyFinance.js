@@ -67,6 +67,11 @@ export const useDailyFinance = ({ api, initialDate = formatLocalDate() }) => {
     refresh().catch(() => setFeedback({ type: 'error', key: 'loadFailed' }));
   }, [refresh]);
 
+  const persistBudget = useCallback(
+    () => api.saveBudget(date, yuanToCents(budgetInput)),
+    [api, budgetInput, date]
+  );
+
   const saveBudget = useCallback(async () => {
     setFeedback(null);
     if (!access.canSaveBudget) {
@@ -74,7 +79,7 @@ export const useDailyFinance = ({ api, initialDate = formatLocalDate() }) => {
       return false;
     }
     try {
-      await api.saveBudget(date, yuanToCents(budgetInput));
+      await persistBudget();
       await refresh();
       setFeedback({ type: 'success', key: 'saved' });
       return true;
@@ -82,13 +87,13 @@ export const useDailyFinance = ({ api, initialDate = formatLocalDate() }) => {
       setFeedback({ type: 'error', key: resolveApiErrorMessageKey(error.code) });
       return false;
     }
-  }, [access.canSaveBudget, api, budgetInput, date, refresh]);
+  }, [access.canSaveBudget, persistBudget, refresh]);
 
   const addExpense = useCallback(async () => {
     setFeedback(null);
     const amountCents = yuanToCents(form.amount);
     const validationKey = validateExpenseDraft({
-      budgetSet: dashboard?.budgetSet,
+      budgetSet: dashboard?.budgetSet || access.canSaveBudget,
       budgetRequired: access.isToday,
       amountCents,
       category: selectedCategory,
@@ -100,6 +105,7 @@ export const useDailyFinance = ({ api, initialDate = formatLocalDate() }) => {
     }
 
     try {
+      if (access.canSaveBudget) await persistBudget();
       const response = await api.addExpense(buildExpensePayload({
         date,
         amountCents,
@@ -115,7 +121,7 @@ export const useDailyFinance = ({ api, initialDate = formatLocalDate() }) => {
       setFeedback({ type: 'error', key: resolveApiErrorMessageKey(error.code) });
       return false;
     }
-  }, [access.isToday, api, dashboard?.budgetSet, date, form, refresh, selectedCategory]);
+  }, [access.canSaveBudget, access.isToday, api, dashboard?.budgetSet, date, form, persistBudget, refresh, selectedCategory]);
 
   const startEditingExpense = useCallback((expense) => {
     setFeedback(null);
