@@ -325,12 +325,13 @@ test('builds navigable rolling 7-day, rolling 30-day, and all-time analytics ran
     endDate: '2026-11-18'
   });
   assert.deepEqual(buildAnalyticsRange(ANALYTICS_PERIOD.ALL, reference), {
-    startDate: '1970-01-01',
+    startDate: '2025-11-19',
     endDate: '2026-11-18'
   });
   const analyticsView = buildAnalyticsView({
     startDate: '2026-11-16',
     endDate: '2026-11-18',
+    earliestExpenseDate: '2026-11-10',
     totalAmountCents: 3000,
     expenseCount: 2,
     days: [
@@ -345,9 +346,48 @@ test('builds navigable rolling 7-day, rolling 30-day, and all-time analytics ran
     { date: '2026-11-18', amountCents: 2000 }
   ]);
 
+  // Older ledger keeps leading zero-spending days in a 7-day window.
+  const olderLedgerWeek = buildAnalyticsView({
+    startDate: '2026-11-12',
+    endDate: '2026-11-18',
+    earliestExpenseDate: '2026-10-01',
+    totalAmountCents: 7000,
+    expenseCount: 1,
+    days: [{ date: '2026-11-18', amountCents: 7000 }],
+    categoryTotals: []
+  }, ANALYTICS_PERIOD.WEEK);
+  assert.equal(olderLedgerWeek.startDate, '2026-11-12');
+  assert.equal(olderLedgerWeek.days.length, 7);
+  assert.equal(olderLedgerWeek.averageAmountCents, 1000);
+
+  // Shorter ledger clamps week, month, and 365-day analysis to the earliest expense date without diluting average.
+  for (const [period, startDate] of [
+    [ANALYTICS_PERIOD.WEEK, '2026-11-12'],
+    [ANALYTICS_PERIOD.MONTH, '2026-10-20'],
+    [ANALYTICS_PERIOD.ALL, '2025-11-19']
+  ]) {
+    const clamped = buildAnalyticsView({
+      startDate,
+      endDate: '2026-11-18',
+      earliestExpenseDate: '2026-11-16',
+      totalAmountCents: 3000,
+      expenseCount: 2,
+      days: [
+        { date: '2026-11-16', amountCents: 1000 },
+        { date: '2026-11-18', amountCents: 2000 }
+      ],
+      categoryTotals: []
+    }, period);
+    assert.equal(clamped.startDate, '2026-11-16');
+    assert.equal(clamped.endDate, '2026-11-18');
+    assert.equal(clamped.days.length, 3);
+    assert.equal(clamped.averageAmountCents, 1000);
+  }
+
   assert.deepEqual(buildAnalyticsView({
     startDate: '2026-11-16',
     endDate: '2026-11-17',
+    earliestExpenseDate: '2026-11-16',
     totalAmountCents: 3000,
     expenseCount: 2,
     days: [
@@ -357,6 +397,8 @@ test('builds navigable rolling 7-day, rolling 30-day, and all-time analytics ran
     categoryTotals: []
   }, ANALYTICS_PERIOD.WEEK), {
     period: ANALYTICS_PERIOD.WEEK,
+    startDate: '2026-11-16',
+    endDate: '2026-11-17',
     totalAmountCents: 3000,
     expenseCount: 2,
     activeDayCount: 2,
@@ -369,25 +411,11 @@ test('builds navigable rolling 7-day, rolling 30-day, and all-time analytics ran
     categoryTotals: []
   });
 
+  // Defensive guard: unexpectedly wide range (> 366 days) never materializes decades of empty days.
   assert.deepEqual(buildAnalyticsView({
     startDate: '1970-01-01',
     endDate: '2026-11-18',
-    totalAmountCents: 3000,
-    expenseCount: 2,
-    days: [
-      { date: '2026-11-16', amountCents: 1000 },
-      { date: '2026-11-18', amountCents: 2000 }
-    ],
-    categoryTotals: []
-  }, ANALYTICS_PERIOD.ALL).days, [
-    { date: '2026-11-16', amountCents: 1000 },
-    { date: '2026-11-18', amountCents: 2000 }
-  ]);
-
-  // Defensive guard: mismatched all-time startDate with a bounded period must never materialize decades of empty days.
-  assert.deepEqual(buildAnalyticsView({
-    startDate: '1970-01-01',
-    endDate: '2026-11-18',
+    earliestExpenseDate: '1970-01-01',
     totalAmountCents: 3000,
     expenseCount: 2,
     days: [

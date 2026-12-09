@@ -161,12 +161,14 @@ export function AnalyticsScreen({ onBack, onOpenProfile, onOpenSettings }) {
     document.querySelector('meta[name="description"]')?.setAttribute('content', t('expenseAnalysisDescription'));
   }, [language, t]);
 
-  const rangeText = analytics.period === ANALYTICS_PERIOD.ALL
-    ? t('allTimeRange')
-    : t('analysisRange', {
-        start: formatDisplayDate(analytics.range.startDate, language),
-        end: formatDisplayDate(analytics.range.endDate, language)
-      });
+  const displayStartDate = (!analytics.loading && analytics.view.expenseCount > 0 && analytics.view.startDate)
+    || analytics.range.startDate;
+  const displayEndDate = (!analytics.loading && analytics.view.expenseCount > 0 && analytics.view.endDate)
+    || analytics.range.endDate;
+  const rangeText = t('analysisRange', {
+    start: formatDisplayDate(displayStartDate, language),
+    end: formatDisplayDate(displayEndDate, language)
+  });
   const previousPeriodLabel = t(
     analytics.period === ANALYTICS_PERIOD.MONTH ? 'previousMonth' : 'previousWeek'
   );

@@ -73,12 +73,22 @@ export default function AnalyticsScreen({ api }) {
           />
         )}
         <Label muted style={styles.range}>
-          {model.period === ANALYTICS_PERIOD.ALL
-            ? t('allTimeRange')
-            : t('analysisRange', {
-                start: formatDisplayDate(model.range.startDate, i18n.language),
-                end: formatDisplayDate(model.range.endDate, i18n.language),
-              })}
+          {t('analysisRange', {
+            start: formatDisplayDate(
+              (!model.loading &&
+                model.view.expenseCount > 0 &&
+                model.view.startDate) ||
+                model.range.startDate,
+              i18n.language,
+            ),
+            end: formatDisplayDate(
+              (!model.loading &&
+                model.view.expenseCount > 0 &&
+                model.view.endDate) ||
+                model.range.endDate,
+              i18n.language,
+            ),
+          })}
         </Label>
         {model.period !== ANALYTICS_PERIOD.ALL && (
           <PeriodButton
