@@ -203,20 +203,26 @@ test('analytics navigates periods, shows all-time totals and keeps the amount-on
   expect(tree.root.findByType(CategoryTotals).props.items[0].sharePercent).toBe(
     100,
   );
+  const daySpan = ([startDate, endDate]) => {
+    const [sy, sm, sd] = startDate.split('-').map(Number);
+    const [ey, em, ed] = endDate.split('-').map(Number);
+    return Math.round((new Date(ey, em - 1, ed) - new Date(sy, sm - 1, sd)) / 86400000) + 1;
+  };
+  expect(daySpan(api.getAnalytics.mock.calls.at(-1))).toBe(7);
   await act(async () => button('monthlyAnalysis').props.onPress());
-  expect(api.getAnalytics.mock.calls.at(-1)[0].endsWith('-01')).toBe(true);
   const currentMonthRange = api.getAnalytics.mock.calls.at(-1);
+  expect(daySpan(currentMonthRange)).toBe(30);
   await act(async () => button('previousMonth').props.onPress());
   const previousMonthRange = api.getAnalytics.mock.calls.at(-1);
+  expect(daySpan(previousMonthRange)).toBe(30);
   expect(previousMonthRange[1] < currentMonthRange[0]).toBe(true);
   expect(button('nextMonth').props.disabled).toBe(false);
   await act(async () => button('nextMonth').props.onPress());
   expect(api.getAnalytics.mock.calls.at(-1)).toEqual(currentMonthRange);
   expect(button('nextMonth').props.disabled).toBe(true);
   await act(async () => button('allTimeAnalysis').props.onPress());
-  expect(api.getAnalytics.mock.calls.at(-1)[0]).toBe('1970-01-01');
+  expect(daySpan(api.getAnalytics.mock.calls.at(-1))).toBe(365);
   expect(button('previousMonth')).toBeUndefined();
-  expect(JSON.stringify(tree.toJSON())).toContain(i18n.t('allTimeRange'));
   const slider = tree.root
     .findByType(TrendChart)
     .find(node => !!node.props.onResponderMove);
@@ -240,24 +246,23 @@ test('analytics shows an empty state instead of an empty chart', async () => {
 
 test('all-time analytics omits dense Circle nodes, renders active point on scrub, and ignores stale responses', async () => {
   const { Circle, Text: SvgText } = require('react-native-svg');
-  const denseDays = Array.from({ length: 400 }, (_, index) => {
-    const date = new Date(2025, 0, 1 + index);
-    return {
-      date: `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`,
-      amountCents: (index + 1) * 100,
-    };
-  });
+  const daySpan = ([startDate, endDate]) => {
+    const [sy, sm, sd] = startDate.split('-').map(Number);
+    const [ey, em, ed] = endDate.split('-').map(Number);
+    return Math.round((new Date(ey, em - 1, ed) - new Date(sy, sm - 1, sd)) / 86400000) + 1;
+  };
   let resolveAllTime;
   let delayAllTime = false;
   const api = {
     getAnalytics: jest.fn((startDate, endDate) => {
-      if (startDate === '1970-01-01') {
+      if (daySpan([startDate, endDate]) === 365) {
         const payload = {
           startDate,
           endDate,
+          earliestExpenseDate: startDate,
           totalAmountCents: 123400,
-          expenseCount: denseDays.length,
-          days: denseDays,
+          expenseCount: 365,
+          days: [{ date: startDate, amountCents: 100 }, { date: endDate, amountCents: 200 }],
           categoryTotals: [],
         };
         if (delayAllTime) {
@@ -270,6 +275,7 @@ test('all-time analytics omits dense Circle nodes, renders active point on scrub
       return Promise.resolve({
         startDate,
         endDate,
+        earliestExpenseDate: startDate,
         totalAmountCents: 5000,
         expenseCount: 1,
         days: [{ date: endDate, amountCents: 5000 }],
@@ -281,6 +287,7 @@ test('all-time analytics omits dense Circle nodes, renders active point on scrub
   await render(<AnalyticsScreen api={api} />, 'en', 'light');
   await act(async () => button('allTimeAnalysis').props.onPress());
   const chart = tree.root.findByType(TrendChart);
+  expect(chart.props.days).toHaveLength(365);
   expect(chart.findAllByType(Circle)).toHaveLength(0);
   expect(chart.findAllByType(SvgText).length).toBeLessThanOrEqual(6);
 
@@ -290,9 +297,9 @@ test('all-time analytics omits dense Circle nodes, renders active point on scrub
   );
   expect(tree.root.findByType(TrendChart).findAllByType(Circle)).toHaveLength(1);
 
-  // Switching back from all-time to weekly must never pass an expanded 1970..today array into TrendChart.
+  // Switching back from all-time to weekly must never pass a 365-day array into TrendChart.
   await act(async () => button('weeklyAnalysis').props.onPress());
-  expect(tree.root.findByType(TrendChart).props.days.length).toBeLessThanOrEqual(7);
+  expect(tree.root.findByType(TrendChart).props.days).toHaveLength(7);
 
   // Late all-time response arriving after switching back to weekly must be discarded.
   delayAllTime = true;
@@ -301,7 +308,7 @@ test('all-time analytics omits dense Circle nodes, renders active point on scrub
   });
   await act(async () => button('weeklyAnalysis').props.onPress());
   await act(async () => resolveAllTime());
-  expect(tree.root.findByType(TrendChart).props.days.length).toBeLessThanOrEqual(7);
+  expect(tree.root.findByType(TrendChart).props.days).toHaveLength(7);
   expect(JSON.stringify(tree.toJSON())).toContain(formatMoney(5000, 'en'));
 });
 

@@ -7,35 +7,20 @@ export const ANALYTICS_PERIOD = Object.freeze({
   ALL: 'all'
 });
 
-export const ANALYTICS_ALL_TIME_START_DATE = '1970-01-01';
 const MAX_FILLED_ANALYTICS_DAYS = 366;
-
-const startOfWeek = (date) => {
-  const result = new Date(date.getFullYear(), date.getMonth(), date.getDate());
-  const mondayOffset = (result.getDay() + 6) % 7;
-  result.setDate(result.getDate() - mondayOffset);
-  return result;
-};
+export const ANALYTICS_WINDOW_DAYS = Object.freeze({
+  [ANALYTICS_PERIOD.WEEK]: 7,
+  [ANALYTICS_PERIOD.MONTH]: 30,
+  [ANALYTICS_PERIOD.ALL]: 365
+});
 
 export const buildAnalyticsRange = (period, referenceDate = new Date(), periodOffset = 0) => {
   const today = new Date(referenceDate.getFullYear(), referenceDate.getMonth(), referenceDate.getDate());
-  if (period === ANALYTICS_PERIOD.ALL) {
-    return {
-      startDate: ANALYTICS_ALL_TIME_START_DATE,
-      endDate: formatLocalDate(today)
-    };
-  }
-
-  // The current period ends today; historical periods cover their complete week or month.
-  const safeOffset = Math.min(0, Math.trunc(periodOffset));
-  const start = period === ANALYTICS_PERIOD.MONTH
-    ? new Date(today.getFullYear(), today.getMonth() + safeOffset, 1)
-    : startOfWeek(new Date(today.getFullYear(), today.getMonth(), today.getDate() + safeOffset * 7));
-  const end = safeOffset === 0
-    ? today
-    : period === ANALYTICS_PERIOD.MONTH
-      ? new Date(start.getFullYear(), start.getMonth() + 1, 0)
-      : new Date(start.getFullYear(), start.getMonth(), start.getDate() + 6);
+  const windowDays = ANALYTICS_WINDOW_DAYS[period] || ANALYTICS_WINDOW_DAYS[ANALYTICS_PERIOD.WEEK];
+  // Weekly/monthly shift by contiguous 7/30-day windows; all-time covers the latest 365 days.
+  const safeOffset = period === ANALYTICS_PERIOD.ALL ? 0 : Math.min(0, Math.trunc(periodOffset));
+  const end = new Date(today.getFullYear(), today.getMonth(), today.getDate() + safeOffset * windowDays);
+  const start = new Date(end.getFullYear(), end.getMonth(), end.getDate() - (windowDays - 1));
   return {
     startDate: formatLocalDate(start),
     endDate: formatLocalDate(end)
@@ -54,10 +39,30 @@ const daysInRange = (startDate, endDate) => {
   return Math.max(1, Math.round((end - start) / 86400000) + 1);
 };
 
+const resolveEffectiveStartDate = (dashboard, recordedDays) => {
+  const requestedStart = dashboard?.startDate;
+  const endDate = dashboard?.endDate;
+  if (!requestedStart || !endDate) return requestedStart;
+  // Clamp to the ledger's earliest expense so shorter histories don't pad leading zero days or dilute daily averages.
+  if (typeof dashboard?.earliestExpenseDate === 'string') {
+    if (dashboard.earliestExpenseDate > requestedStart && dashboard.earliestExpenseDate <= endDate) {
+      return dashboard.earliestExpenseDate;
+    }
+    return requestedStart;
+  }
+  if (dashboard?.earliestExpenseDate === null) return requestedStart;
+  // Fallback for older native builds or fixtures that do not provide earliestExpenseDate.
+  const firstRecorded = recordedDays[0]?.date;
+  if (firstRecorded && firstRecorded > requestedStart && firstRecorded <= endDate) {
+    return firstRecorded;
+  }
+  return requestedStart;
+};
+
 const fillDaysInRange = (days, startDate, endDate) => {
   if (!startDate || !endDate) return days;
-  // Never materialize multi-year empty day arrays (e.g. if an all-time payload is paired with a bounded period).
-  if (startDate === ANALYTICS_ALL_TIME_START_DATE || daysInRange(startDate, endDate) > MAX_FILLED_ANALYTICS_DAYS) {
+  // Defensive guard against unexpectedly wide ranges.
+  if (daysInRange(startDate, endDate) > MAX_FILLED_ANALYTICS_DAYS) {
     return days;
   }
   const values = new Map(days.map((day) => [day.date, day]));
@@ -74,10 +79,9 @@ const fillDaysInRange = (days, startDate, endDate) => {
 
 export const buildAnalyticsView = (dashboard, period) => {
   const recordedDays = dashboard?.days || [];
-  // All-time analysis keeps actual data points only instead of materializing decades of empty days.
-  const days = period === ANALYTICS_PERIOD.ALL
-    ? recordedDays
-    : fillDaysInRange(recordedDays, dashboard?.startDate, dashboard?.endDate);
+  const startDate = resolveEffectiveStartDate(dashboard, recordedDays);
+  const endDate = dashboard?.endDate;
+  const days = fillDaysInRange(recordedDays, startDate, endDate);
   const totalAmountCents = Number(dashboard?.totalAmountCents || 0);
   let activeDayCount = 0;
   let maxAmountCents = 0;
@@ -86,11 +90,11 @@ export const buildAnalyticsView = (dashboard, period) => {
     if (amountCents > 0) activeDayCount += 1;
     if (amountCents > maxAmountCents) maxAmountCents = amountCents;
   }
-  const dayCount = period === ANALYTICS_PERIOD.ALL && recordedDays.length
-    ? daysInRange(recordedDays[0].date, dashboard?.endDate)
-    : daysInRange(dashboard?.startDate, dashboard?.endDate);
+  const dayCount = daysInRange(startDate, endDate);
   return {
     period,
+    startDate: startDate || null,
+    endDate: endDate || null,
     totalAmountCents,
     expenseCount: Number(dashboard?.expenseCount || 0),
     activeDayCount,

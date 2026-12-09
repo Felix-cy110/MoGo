@@ -2,6 +2,7 @@
 
 #include "mogo/personal_finance/domain/dashboard.hpp"
 
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -16,6 +17,7 @@ struct DailyTotal {
 struct AnalyticsDashboard {
     std::string start_date;
     std::string end_date;
+    std::optional<std::string> earliest_expense_date;
     MoneyCents total_amount_cents{};
     int expense_count{};
     std::vector<DailyTotal> days;

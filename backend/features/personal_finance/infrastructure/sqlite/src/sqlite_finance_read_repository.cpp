@@ -13,6 +13,11 @@ AnalyticsDashboard SqliteFinanceRepository::analyticsForRange(
         .end_date = end_date,
     };
 
+    Statement earliest(database_.handle(), "SELECT MIN(expense_date) FROM expenses");
+    if (earliest.row()) {
+        dashboard.earliest_expense_date = earliest.optionalText(0);
+    }
+
     Statement daily(database_.handle(), R"SQL(
 SELECT expense_date, COALESCE(SUM(amount_cents), 0), COUNT(*)
 FROM expenses

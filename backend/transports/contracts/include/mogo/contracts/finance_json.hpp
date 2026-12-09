@@ -52,6 +52,8 @@ Json analytics(const AnalyticsDashboard& value) {
                         {"expenseCount", day.expense_count}});
     }
     return {{"startDate", value.start_date}, {"endDate", value.end_date},
+            {"earliestExpenseDate",
+             value.earliest_expense_date ? Json(*value.earliest_expense_date) : Json(nullptr)},
             {"totalAmountCents", value.total_amount_cents}, {"expenseCount", value.expense_count},
             {"days", std::move(days)}, {"categoryTotals", categoryTotals<Json>(value.category_totals)}};
 }

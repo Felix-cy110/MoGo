@@ -202,12 +202,18 @@ void testAnalyticsDashboard() {
     const auto& meal = categoryByCode(categories, "MEAL");
     const auto& commute = categoryByCode(categories, "COMMUTE");
 
+    const AnalyticsDashboard empty = service.getAnalytics("2026-11-16", "2026-11-17");
+    require(!empty.earliest_expense_date.has_value(),
+            "empty ledger must report null earliest_expense_date");
+
     service.addExpense(ExpenseInput{.date = "2026-11-16", .amount_cents = 1800, .category_id = meal.id});
     service.addExpense(ExpenseInput{.date = "2026-11-17", .amount_cents = 1200, .category_id = commute.id});
     service.addExpense(ExpenseInput{.date = "2026-11-17", .amount_cents = 800, .category_id = meal.id});
     service.addExpense(ExpenseInput{.date = "2026-11-18", .amount_cents = 9999, .category_id = meal.id});
 
     const AnalyticsDashboard dashboard = service.getAnalytics("2026-11-16", "2026-11-17");
+    require(dashboard.earliest_expense_date == std::optional<std::string>("2026-11-16"),
+            "analytics must report the earliest expense date across the ledger");
     require(dashboard.total_amount_cents == 3800, "analytics total must cover the requested range");
     require(dashboard.expense_count == 3, "analytics expense count must cover the requested range");
     require(dashboard.days.size() == 2, "analytics must group totals by day");
@@ -217,6 +223,9 @@ void testAnalyticsDashboard() {
             "analytics categories must sort by amount descending");
     require(dashboard.category_totals.front().amount_cents == 2600,
             "analytics category total must sum all days");
+    const AnalyticsDashboard narrower = service.getAnalytics("2026-11-17", "2026-11-18");
+    require(narrower.earliest_expense_date == std::optional<std::string>("2026-11-16"),
+            "earliest_expense_date must reflect the ledger minimum even outside the requested range");
     requireApplicationError("VALIDATION_ERROR", [&] {
         service.getAnalytics("2026-11-18", "2026-11-17");
     });
