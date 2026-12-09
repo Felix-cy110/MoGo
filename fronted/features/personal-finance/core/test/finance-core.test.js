@@ -301,27 +301,27 @@ test('uses the category management API contract', async () => {
   assert.equal(calls[2].options.method, 'DELETE');
 });
 
-test('builds navigable weekly, monthly, and all-time analytics ranges', async () => {
+test('builds navigable rolling 7-day, rolling 30-day, and all-time analytics ranges', async () => {
   const { ANALYTICS_PERIOD, buildAnalyticsRange, buildAnalyticsView } = await import('../src/index.js');
   const reference = new Date(2026, 10, 18);
   assert.deepEqual(buildAnalyticsRange(ANALYTICS_PERIOD.WEEK, reference), {
-    startDate: '2026-11-16',
+    startDate: '2026-11-12',
     endDate: '2026-11-18'
   });
   assert.deepEqual(buildAnalyticsRange(ANALYTICS_PERIOD.MONTH, reference), {
-    startDate: '2026-11-01',
+    startDate: '2026-10-20',
     endDate: '2026-11-18'
   });
   assert.deepEqual(buildAnalyticsRange(ANALYTICS_PERIOD.WEEK, reference, -1), {
-    startDate: '2026-11-09',
-    endDate: '2026-11-15'
+    startDate: '2026-11-05',
+    endDate: '2026-11-11'
   });
   assert.deepEqual(buildAnalyticsRange(ANALYTICS_PERIOD.MONTH, reference, -1), {
-    startDate: '2026-10-01',
-    endDate: '2026-10-31'
+    startDate: '2026-09-20',
+    endDate: '2026-10-19'
   });
   assert.deepEqual(buildAnalyticsRange(ANALYTICS_PERIOD.MONTH, reference, 1), {
-    startDate: '2026-11-01',
+    startDate: '2026-10-20',
     endDate: '2026-11-18'
   });
   assert.deepEqual(buildAnalyticsRange(ANALYTICS_PERIOD.ALL, reference), {

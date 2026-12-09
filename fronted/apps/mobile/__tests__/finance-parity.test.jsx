@@ -203,11 +203,18 @@ test('analytics navigates periods, shows all-time totals and keeps the amount-on
   expect(tree.root.findByType(CategoryTotals).props.items[0].sharePercent).toBe(
     100,
   );
+  const daySpan = ([startDate, endDate]) => {
+    const [sy, sm, sd] = startDate.split('-').map(Number);
+    const [ey, em, ed] = endDate.split('-').map(Number);
+    return Math.round((new Date(ey, em - 1, ed) - new Date(sy, sm - 1, sd)) / 86400000) + 1;
+  };
+  expect(daySpan(api.getAnalytics.mock.calls.at(-1))).toBe(7);
   await act(async () => button('monthlyAnalysis').props.onPress());
-  expect(api.getAnalytics.mock.calls.at(-1)[0].endsWith('-01')).toBe(true);
   const currentMonthRange = api.getAnalytics.mock.calls.at(-1);
+  expect(daySpan(currentMonthRange)).toBe(30);
   await act(async () => button('previousMonth').props.onPress());
   const previousMonthRange = api.getAnalytics.mock.calls.at(-1);
+  expect(daySpan(previousMonthRange)).toBe(30);
   expect(previousMonthRange[1] < currentMonthRange[0]).toBe(true);
   expect(button('nextMonth').props.disabled).toBe(false);
   await act(async () => button('nextMonth').props.onPress());

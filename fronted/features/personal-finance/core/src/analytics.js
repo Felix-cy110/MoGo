@@ -9,13 +9,10 @@ export const ANALYTICS_PERIOD = Object.freeze({
 
 export const ANALYTICS_ALL_TIME_START_DATE = '1970-01-01';
 const MAX_FILLED_ANALYTICS_DAYS = 366;
-
-const startOfWeek = (date) => {
-  const result = new Date(date.getFullYear(), date.getMonth(), date.getDate());
-  const mondayOffset = (result.getDay() + 6) % 7;
-  result.setDate(result.getDate() - mondayOffset);
-  return result;
-};
+const ANALYTICS_WINDOW_DAYS = Object.freeze({
+  [ANALYTICS_PERIOD.WEEK]: 7,
+  [ANALYTICS_PERIOD.MONTH]: 30
+});
 
 export const buildAnalyticsRange = (period, referenceDate = new Date(), periodOffset = 0) => {
   const today = new Date(referenceDate.getFullYear(), referenceDate.getMonth(), referenceDate.getDate());
@@ -26,16 +23,11 @@ export const buildAnalyticsRange = (period, referenceDate = new Date(), periodOf
     };
   }
 
-  // The current period ends today; historical periods cover their complete week or month.
+  // Weekly and monthly analyses use rolling 7-day and 30-day windows ending today (and contiguous prior windows).
   const safeOffset = Math.min(0, Math.trunc(periodOffset));
-  const start = period === ANALYTICS_PERIOD.MONTH
-    ? new Date(today.getFullYear(), today.getMonth() + safeOffset, 1)
-    : startOfWeek(new Date(today.getFullYear(), today.getMonth(), today.getDate() + safeOffset * 7));
-  const end = safeOffset === 0
-    ? today
-    : period === ANALYTICS_PERIOD.MONTH
-      ? new Date(start.getFullYear(), start.getMonth() + 1, 0)
-      : new Date(start.getFullYear(), start.getMonth(), start.getDate() + 6);
+  const windowDays = ANALYTICS_WINDOW_DAYS[period] || ANALYTICS_WINDOW_DAYS[ANALYTICS_PERIOD.WEEK];
+  const end = new Date(today.getFullYear(), today.getMonth(), today.getDate() + safeOffset * windowDays);
+  const start = new Date(end.getFullYear(), end.getMonth(), end.getDate() - (windowDays - 1));
   return {
     startDate: formatLocalDate(start),
     endDate: formatLocalDate(end)
