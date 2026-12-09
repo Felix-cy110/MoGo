@@ -20,7 +20,24 @@ test('both chart sizes select the same day at corresponding positions and clamp 
     assert.equal(findNearestTrendPoint(chart.points, chart.points[13].x + 0.1), 13);
     assert.ok(chart.points.every(point => Number.isFinite(point.y) && point.y >= chart.padding.top));
     assert.ok(chart.labelStep > 1);
+    assert.equal(chart.labelPoints[0].date, days[0].date);
+    assert.equal(chart.labelPoints.at(-1).date, days.at(-1).date);
   }
+});
+
+test('chart bounds SVG polyline vertices on multi-year series while preserving peaks and exact lookup', () => {
+  const days = Array.from({ length: 1200 }, (_, index) => {
+    const date = new Date(2023, 0, 1 + index);
+    const iso = `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
+    return { date: iso, amountCents: index === 600 ? 999900 : (index % 17) * 100 };
+  });
+  const chart = buildTrendChart(days, { width: 320, maxLabels: 5 });
+  assert.equal(chart.points.length, 1200);
+  const vertices = chart.linePoints.split(' ');
+  assert.ok(vertices.length <= 240);
+  assert.ok(vertices.some(vertex => vertex.endsWith(`,${chart.padding.top}`)));
+  assert.ok(chart.labelPoints.length <= 6);
+  assert.equal(findNearestTrendPoint(chart.points, chart.points[600].x), 600);
 });
 
 test('analytics shares rounded category percentages while keeping Other last', () => {

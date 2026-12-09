@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { ChevronLeft, ChevronRight } from 'lucide-react';
 import {
@@ -33,11 +33,21 @@ function Metric({ label, value }) {
   );
 }
 
+const MAX_POINT_MARKERS = 45;
+
 function LineChart({ days, language, label }) {
   const [selectedIndex, setSelectedIndex] = useState(null);
-  const { width, height, padding, chartWidth, chartHeight, points, linePoints, areaPoints, labelStep } = buildTrendChart(days);
-  const dateFormatter = new Intl.DateTimeFormat(getLocale(language), { month: 'numeric', day: 'numeric' });
-  const selectedPoint = selectedIndex === null ? null : points[selectedIndex];
+  const { width, height, padding, chartWidth, chartHeight, points, linePoints, areaPoints, labelPoints } = useMemo(
+    () => buildTrendChart(days),
+    [days]
+  );
+  const dateFormatter = useMemo(
+    () => new Intl.DateTimeFormat(getLocale(language), { month: 'numeric', day: 'numeric' }),
+    [language]
+  );
+  const showPointMarkers = points.length <= MAX_POINT_MARKERS;
+  const activeIndex = selectedIndex === null || !points.length ? null : Math.min(selectedIndex, points.length - 1);
+  const selectedPoint = activeIndex === null ? null : points[activeIndex];
   const tooltipWidth = 96;
   const tooltipHeight = 30;
   const tooltipX = selectedPoint
@@ -55,12 +65,14 @@ function LineChart({ days, language, label }) {
 
   // Web 端用鼠标/指针移动模拟手机端手指滑动，RN 端复用同一交互意图。
   const handlePointerMove = (event) => {
-    setSelectedIndex(getNearestPointIndex(event.clientX, event.currentTarget));
+    const next = getNearestPointIndex(event.clientX, event.currentTarget);
+    setSelectedIndex((current) => (current === next ? current : next));
   };
 
   const handlePointerDown = (event) => {
     event.currentTarget.setPointerCapture?.(event.pointerId);
-    setSelectedIndex(getNearestPointIndex(event.clientX, event.currentTarget));
+    const next = getNearestPointIndex(event.clientX, event.currentTarget);
+    setSelectedIndex((current) => (current === next ? current : next));
   };
 
   const handlePointerLeave = (event) => {
@@ -94,23 +106,30 @@ function LineChart({ days, language, label }) {
         />
       )}
       <polyline className="analytics-line" points={linePoints} />
-      {points.map((point, index) => (
-        <g key={point.date}>
-          <circle
-            className={index === selectedIndex ? 'analytics-point analytics-point-selected' : 'analytics-point'}
-            cx={point.x}
-            cy={point.y}
-            r={index === selectedIndex ? '6' : '4'}
-          >
-            <title>{formatMoney(point.amountCents, language)}</title>
-          </circle>
-          {(index % labelStep === 0 || index === points.length - 1) && (
-            <text className="analytics-axis-label" x={point.x} y={height - 16} textAnchor="middle">
-              {dateFormatter.format(new Date(`${point.date}T00:00:00`))}
-            </text>
-          )}
-        </g>
+      {showPointMarkers && points.map((point) => (
+        <circle
+          key={point.date}
+          className="analytics-point"
+          cx={point.x}
+          cy={point.y}
+          r="4"
+        >
+          <title>{formatMoney(point.amountCents, language)}</title>
+        </circle>
       ))}
+      {labelPoints.map((point) => (
+        <text key={point.date} className="analytics-axis-label" x={point.x} y={height - 16} textAnchor="middle">
+          {dateFormatter.format(new Date(`${point.date}T00:00:00`))}
+        </text>
+      ))}
+      {selectedPoint && (
+        <circle
+          className="analytics-point analytics-point-selected"
+          cx={selectedPoint.x}
+          cy={selectedPoint.y}
+          r="6"
+        />
+      )}
       {selectedPoint && (
         <g className="analytics-tooltip" pointerEvents="none">
           <rect x={tooltipX} y={tooltipY} width={tooltipWidth} height={tooltipHeight} rx="4" />

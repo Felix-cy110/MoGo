@@ -383,6 +383,22 @@ test('builds navigable weekly, monthly, and all-time analytics ranges', async ()
     { date: '2026-11-16', amountCents: 1000 },
     { date: '2026-11-18', amountCents: 2000 }
   ]);
+
+  // Defensive guard: mismatched all-time startDate with a bounded period must never materialize decades of empty days.
+  assert.deepEqual(buildAnalyticsView({
+    startDate: '1970-01-01',
+    endDate: '2026-11-18',
+    totalAmountCents: 3000,
+    expenseCount: 2,
+    days: [
+      { date: '2026-11-16', amountCents: 1000 },
+      { date: '2026-11-18', amountCents: 2000 }
+    ],
+    categoryTotals: []
+  }, ANALYTICS_PERIOD.WEEK).days, [
+    { date: '2026-11-16', amountCents: 1000 },
+    { date: '2026-11-18', amountCents: 2000 }
+  ]);
 });
 
 test('uses the finance analytics API contract', async () => {

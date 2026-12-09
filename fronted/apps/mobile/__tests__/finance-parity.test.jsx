@@ -238,6 +238,73 @@ test('analytics shows an empty state instead of an empty chart', async () => {
   expect(JSON.stringify(tree.toJSON())).toContain(i18n.t('noAnalysisData'));
 });
 
+test('all-time analytics omits dense Circle nodes, renders active point on scrub, and ignores stale responses', async () => {
+  const { Circle, Text: SvgText } = require('react-native-svg');
+  const denseDays = Array.from({ length: 400 }, (_, index) => {
+    const date = new Date(2025, 0, 1 + index);
+    return {
+      date: `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`,
+      amountCents: (index + 1) * 100,
+    };
+  });
+  let resolveAllTime;
+  let delayAllTime = false;
+  const api = {
+    getAnalytics: jest.fn((startDate, endDate) => {
+      if (startDate === '1970-01-01') {
+        const payload = {
+          startDate,
+          endDate,
+          totalAmountCents: 123400,
+          expenseCount: denseDays.length,
+          days: denseDays,
+          categoryTotals: [],
+        };
+        if (delayAllTime) {
+          return new Promise(resolve => {
+            resolveAllTime = () => resolve(payload);
+          });
+        }
+        return Promise.resolve(payload);
+      }
+      return Promise.resolve({
+        startDate,
+        endDate,
+        totalAmountCents: 5000,
+        expenseCount: 1,
+        days: [{ date: endDate, amountCents: 5000 }],
+        categoryTotals: [],
+      });
+    }),
+  };
+
+  await render(<AnalyticsScreen api={api} />, 'en', 'light');
+  await act(async () => button('allTimeAnalysis').props.onPress());
+  const chart = tree.root.findByType(TrendChart);
+  expect(chart.findAllByType(Circle)).toHaveLength(0);
+  expect(chart.findAllByType(SvgText).length).toBeLessThanOrEqual(6);
+
+  const slider = chart.find(node => !!node.props.onResponderMove);
+  await act(async () =>
+    slider.props.onResponderMove({ nativeEvent: { locationX: 1000 } }),
+  );
+  expect(tree.root.findByType(TrendChart).findAllByType(Circle)).toHaveLength(1);
+
+  // Switching back from all-time to weekly must never pass an expanded 1970..today array into TrendChart.
+  await act(async () => button('weeklyAnalysis').props.onPress());
+  expect(tree.root.findByType(TrendChart).props.days.length).toBeLessThanOrEqual(7);
+
+  // Late all-time response arriving after switching back to weekly must be discarded.
+  delayAllTime = true;
+  await act(async () => {
+    button('allTimeAnalysis').props.onPress();
+  });
+  await act(async () => button('weeklyAnalysis').props.onPress());
+  await act(async () => resolveAllTime());
+  expect(tree.root.findByType(TrendChart).props.days.length).toBeLessThanOrEqual(7);
+  expect(JSON.stringify(tree.toJSON())).toContain(formatMoney(5000, 'en'));
+});
+
 test('category search, editing modal and deletion preserve Web interactions', async () => {
   jest.useFakeTimers();
   const api = {

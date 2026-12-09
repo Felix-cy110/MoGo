@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useMemo } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 import { useTranslation } from 'react-i18next';
 import { useFinanceAnalytics } from '@mogo/personal-finance-react';
@@ -23,7 +23,10 @@ export default function AnalyticsScreen({ api }) {
   const model = useFinanceAnalytics({ api });
   const { t, i18n } = useTranslation();
   const { colors } = usePreferences();
-  const number = new Intl.NumberFormat(getLocale(i18n.language));
+  const number = useMemo(
+    () => new Intl.NumberFormat(getLocale(i18n.language)),
+    [i18n.language],
+  );
   const metrics = [
     ['totalSpent', formatMoney(model.view.totalAmountCents, i18n.language)],
     ['dailyAverage', formatMoney(model.view.averageAmountCents, i18n.language)],

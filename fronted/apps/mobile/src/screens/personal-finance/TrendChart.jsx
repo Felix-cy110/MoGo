@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 import Svg, {
   Circle,
@@ -18,18 +18,26 @@ import {
 } from '@mogo/personal-finance-core';
 import { usePreferences } from '../../platform/PreferencesProvider';
 
+const MAX_POINT_MARKERS = 45;
+
 export default function TrendChart({ days }) {
   const [width, setWidth] = useState(300);
   const [selected, setSelected] = useState(null);
   const { colors } = usePreferences();
   const { t, i18n } = useTranslation();
-  const chart = buildTrendChart(days, {
-    width,
-    height: 220,
-    padding: { top: 36, right: 24, bottom: 36, left: 24 },
-    maxLabels: width < 360 ? 5 : 7,
-  });
-  const { points, padding, chartWidth, chartHeight, height } = chart;
+  const chart = useMemo(
+    () =>
+      buildTrendChart(days, {
+        width,
+        height: 220,
+        padding: { top: 36, right: 24, bottom: 36, left: 24 },
+        maxLabels: width < 360 ? 5 : 7,
+      }),
+    [days, width],
+  );
+  const { points, padding, chartWidth, chartHeight, height, labelPoints } =
+    chart;
+  const showPointMarkers = points.length <= MAX_POINT_MARKERS;
   const active =
     selected == null || !days.length
       ? null
@@ -47,17 +55,99 @@ export default function TrendChart({ days }) {
       )
     : 0;
   const tooltipY = point ? Math.max(2, point.y - 42) : 0;
-  const dateFormatter = new Intl.DateTimeFormat(getLocale(i18n.language), {
-    month: 'numeric',
-    day: 'numeric',
-  });
+  const dateFormatter = useMemo(
+    () =>
+      new Intl.DateTimeFormat(getLocale(i18n.language), {
+        month: 'numeric',
+        day: 'numeric',
+      }),
+    [i18n.language],
+  );
+  // Keep dense all-time charts free of hundreds of native Circle views and avoid reconciling static SVG nodes while scrubbing.
+  const staticSeries = useMemo(
+    () => (
+      <>
+        {[0, 0.5, 1].map(ratio => (
+          <Line
+            key={ratio}
+            x1={padding.left}
+            x2={padding.left + chartWidth}
+            y1={padding.top + chartHeight * ratio}
+            y2={padding.top + chartHeight * ratio}
+            stroke={colors.line}
+          />
+        ))}
+        <Polygon
+          points={chart.areaPoints}
+          fill={colors.text}
+          opacity={0.09}
+        />
+        <Polyline
+          points={chart.linePoints}
+          fill="none"
+          stroke={colors.text}
+          strokeWidth={2}
+          strokeLinecap="round"
+          strokeLinejoin="round"
+        />
+        {showPointMarkers &&
+          points.map(item => (
+            <Circle
+              key={item.date}
+              cx={item.x}
+              cy={item.y}
+              r={3}
+              fill={colors.surface}
+              stroke={colors.text}
+              strokeWidth={2}
+            />
+          ))}
+        {labelPoints.map(item => (
+          <SvgText
+            key={item.date}
+            x={item.x}
+            y={height - 12}
+            textAnchor="middle"
+            fontSize={11}
+            fill={colors.muted}
+          >
+            {dateFormatter.format(new Date(`${item.date}T00:00:00`))}
+          </SvgText>
+        ))}
+      </>
+    ),
+    [
+      chart.areaPoints,
+      chart.linePoints,
+      chartHeight,
+      chartWidth,
+      colors.line,
+      colors.muted,
+      colors.surface,
+      colors.text,
+      dateFormatter,
+      height,
+      labelPoints,
+      padding.left,
+      padding.top,
+      points,
+      showPointMarkers,
+    ],
+  );
   const select = event => {
     // 手机用手指滑动选择节点；Web 对应鼠标 hover，坐标和最近节点算法共用。
-    setSelected(findNearestTrendPoint(points, event.nativeEvent.locationX));
+    const next = findNearestTrendPoint(points, event.nativeEvent.locationX);
+    setSelected(current => (current === next ? current : next));
   };
   return (
     <View
-      onLayout={event => setWidth(Math.max(1, event.nativeEvent.layout.width))}
+      onLayout={event => {
+        const nextWidth = Math.max(
+          1,
+          Math.round(event.nativeEvent.layout.width),
+        );
+        setWidth(current => (current === nextWidth ? current : nextWidth));
+      }}
       style={[styles.chart, { borderColor: colors.line }]}
     >
       <View
@@ -96,65 +186,25 @@ export default function TrendChart({ days }) {
         onResponderTerminationRequest={() => false}
       >
         <Svg pointerEvents="none" width={width} height={height}>
-          {[0, 0.5, 1].map(ratio => (
-            <Line
-              key={ratio}
-              x1={padding.left}
-              x2={padding.left + chartWidth}
-              y1={padding.top + chartHeight * ratio}
-              y2={padding.top + chartHeight * ratio}
-              stroke={colors.line}
-            />
-          ))}
-          <Polygon
-            points={chart.areaPoints}
-            fill={colors.text}
-            opacity={0.09}
-          />
+          {staticSeries}
           {point && (
-            <Line
-              x1={point.x}
-              x2={point.x}
-              y1={padding.top}
-              y2={padding.top + chartHeight}
-              stroke={colors.muted}
-              strokeDasharray="4 4"
-            />
-          )}
-          <Polyline
-            points={chart.linePoints}
-            fill="none"
-            stroke={colors.text}
-            strokeWidth={2}
-            strokeLinecap="round"
-            strokeLinejoin="round"
-          />
-          {points.map((item, index) => (
-            <React.Fragment key={item.date}>
+            <>
+              <Line
+                x1={point.x}
+                x2={point.x}
+                y1={padding.top}
+                y2={padding.top + chartHeight}
+                stroke={colors.muted}
+                strokeDasharray="4 4"
+              />
               <Circle
-                cx={item.x}
-                cy={item.y}
-                r={active === index ? 5 : 3}
-                fill={active === index ? colors.text : colors.surface}
+                cx={point.x}
+                cy={point.y}
+                r={5}
+                fill={colors.text}
                 stroke={colors.text}
                 strokeWidth={2}
               />
-              {(index % chart.labelStep === 0 ||
-                index === points.length - 1) && (
-                <SvgText
-                  x={item.x}
-                  y={height - 12}
-                  textAnchor="middle"
-                  fontSize={11}
-                  fill={colors.muted}
-                >
-                  {dateFormatter.format(new Date(`${item.date}T00:00:00`))}
-                </SvgText>
-              )}
-            </React.Fragment>
-          ))}
-          {point && (
-            <>
               <Rect
                 x={tooltipX}
                 y={tooltipY}

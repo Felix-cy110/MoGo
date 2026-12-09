@@ -8,6 +8,7 @@ export const ANALYTICS_PERIOD = Object.freeze({
 });
 
 export const ANALYTICS_ALL_TIME_START_DATE = '1970-01-01';
+const MAX_FILLED_ANALYTICS_DAYS = 366;
 
 const startOfWeek = (date) => {
   const result = new Date(date.getFullYear(), date.getMonth(), date.getDate());
@@ -55,6 +56,10 @@ const daysInRange = (startDate, endDate) => {
 
 const fillDaysInRange = (days, startDate, endDate) => {
   if (!startDate || !endDate) return days;
+  // Never materialize multi-year empty day arrays (e.g. if an all-time payload is paired with a bounded period).
+  if (startDate === ANALYTICS_ALL_TIME_START_DATE || daysInRange(startDate, endDate) > MAX_FILLED_ANALYTICS_DAYS) {
+    return days;
+  }
   const values = new Map(days.map((day) => [day.date, day]));
   const result = [];
   const cursor = parseDate(startDate);
@@ -74,7 +79,13 @@ export const buildAnalyticsView = (dashboard, period) => {
     ? recordedDays
     : fillDaysInRange(recordedDays, dashboard?.startDate, dashboard?.endDate);
   const totalAmountCents = Number(dashboard?.totalAmountCents || 0);
-  const activeDayCount = days.filter((day) => day.amountCents > 0).length;
+  let activeDayCount = 0;
+  let maxAmountCents = 0;
+  for (const day of days) {
+    const amountCents = Number(day.amountCents || 0);
+    if (amountCents > 0) activeDayCount += 1;
+    if (amountCents > maxAmountCents) maxAmountCents = amountCents;
+  }
   const dayCount = period === ANALYTICS_PERIOD.ALL && recordedDays.length
     ? daysInRange(recordedDays[0].date, dashboard?.endDate)
     : daysInRange(dashboard?.startDate, dashboard?.endDate);
@@ -84,7 +95,7 @@ export const buildAnalyticsView = (dashboard, period) => {
     expenseCount: Number(dashboard?.expenseCount || 0),
     activeDayCount,
     averageAmountCents: Math.round(totalAmountCents / dayCount),
-    maxAmountCents: Math.max(0, ...days.map((day) => Number(day.amountCents || 0))),
+    maxAmountCents,
     days,
     categoryTotals: sortCategoriesOtherLast(dashboard?.categoryTotals || []).map((category) => ({
       ...category,
