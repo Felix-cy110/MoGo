@@ -1,4 +1,30 @@
 const MAX_PATH_VERTICES = 240;
+const DEFAULT_MIN_LABEL_GAP = 48;
+
+// Evenly distribute axis labels from first to last point while guaranteeing enough horizontal space to avoid overlap.
+const pickLabelPoints = (points, maxLabels, minLabelGap) => {
+  if (points.length <= 1) return points;
+  const lastIndex = points.length - 1;
+  if (points[lastIndex].x - points[0].x < minLabelGap) return [points[0]];
+  const maxCount = Math.min(points.length, Math.max(2, maxLabels));
+  for (let count = maxCount; count >= 2; count -= 1) {
+    const indices = [];
+    for (let step = 0; step < count; step += 1) {
+      const index = Math.round((step * lastIndex) / (count - 1));
+      if (indices[indices.length - 1] !== index) indices.push(index);
+    }
+    if (indices.length < 2) continue;
+    let fits = true;
+    for (let i = 1; i < indices.length; i += 1) {
+      if (points[indices[i]].x - points[indices[i - 1]].x < minLabelGap) {
+        fits = false;
+        break;
+      }
+    }
+    if (fits) return indices.map((index) => points[index]);
+  }
+  return [points[0], points[lastIndex]];
+};
 
 // Preserve visual peaks and valleys while bounding SVG polyline/polygon vertex count on multi-year series.
 const samplePathPoints = (points, maxVertices = MAX_PATH_VERTICES) => {
@@ -46,7 +72,8 @@ export const buildTrendChart = (days, {
   height = 300,
   padding = { top: 24, right: 22, bottom: 48, left: 12 },
   maxLabels = 7,
-  maxPathVertices = MAX_PATH_VERTICES
+  maxPathVertices = MAX_PATH_VERTICES,
+  minLabelGap = DEFAULT_MIN_LABEL_GAP
 } = {}) => {
   const chartWidth = Math.max(1, width - padding.left - padding.right);
   const chartHeight = Math.max(1, height - padding.top - padding.bottom);
@@ -63,13 +90,7 @@ export const buildTrendChart = (days, {
   const pathPoints = samplePathPoints(points, maxPathVertices);
   const linePoints = pathPoints.map(({ x, y }) => `${x},${y}`).join(' ');
   const labelStep = Math.max(1, Math.ceil((days.length - 1) / Math.max(1, maxLabels - 1)));
-  const labelPoints = [];
-  for (let index = 0; index < points.length; index += labelStep) {
-    labelPoints.push(points[index]);
-  }
-  if (points.length > 1 && labelPoints[labelPoints.length - 1] !== points[points.length - 1]) {
-    labelPoints.push(points[points.length - 1]);
-  }
+  const labelPoints = pickLabelPoints(points, maxLabels, minLabelGap);
   return {
     width,
     height,

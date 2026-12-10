@@ -40,6 +40,31 @@ test('chart bounds SVG polyline vertices on multi-year series while preserving p
   assert.equal(findNearestTrendPoint(chart.points, chart.points[600].x), 600);
 });
 
+test('chart prevents X-axis label overlap across series lengths and widths including 17-day series', () => {
+  const makeDays = (length) => Array.from({ length }, (_, index) => {
+    const date = new Date(2026, 10, 24 + index);
+    const iso = `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
+    return { date: iso, amountCents: (index + 1) * 100 };
+  });
+  const padding = { top: 36, right: 24, bottom: 36, left: 24 };
+  for (const length of [2, 3, 7, 10, 11, 14, 17, 20, 27, 30, 60, 180, 365]) {
+    const days = makeDays(length);
+    for (const width of [280, 320, 360, 390, 760]) {
+      const maxLabels = width < 360 ? 5 : 7;
+      const chart = buildTrendChart(days, { width, padding, maxLabels });
+      assert.equal(chart.labelPoints[0].date, days[0].date);
+      assert.equal(chart.labelPoints.at(-1).date, days.at(-1).date);
+      assert.ok(chart.labelPoints.length <= maxLabels);
+      for (let i = 1; i < chart.labelPoints.length; i += 1) {
+        assert.ok(chart.labelPoints[i].x - chart.labelPoints[i - 1].x >= 48);
+      }
+    }
+  }
+  const seventeenDayChart = buildTrendChart(makeDays(17), { width: 360, padding, maxLabels: 7 });
+  const dates = seventeenDayChart.labelPoints.map((point) => point.date);
+  assert.ok(!(dates.includes('2026-12-09') && dates.includes('2026-12-10')));
+});
+
 test('analytics shares rounded category percentages while keeping Other last', () => {
   const view = buildAnalyticsView({ totalAmountCents: 300, categoryTotals: [
     { categoryCode: 'OTHER', amountCents: 100 }, { categoryCode: 'MEAL', amountCents: 200 }
