@@ -57,6 +57,28 @@ ORDER BY SUM(e.amount_cents) DESC, c.id ASC
             .expense_count = categories.intValue(4),
         });
     }
+
+    Statement category_daily(database_.handle(), R"SQL(
+SELECT category_id, expense_date, COALESCE(SUM(amount_cents), 0), COUNT(*)
+FROM expenses
+WHERE expense_date BETWEEN ? AND ?
+GROUP BY category_id, expense_date
+ORDER BY category_id ASC, expense_date ASC
+)SQL");
+    category_daily.bind(1, start_date);
+    category_daily.bind(2, end_date);
+    while (category_daily.row()) {
+        const std::int64_t category_id = category_daily.integer(0);
+        if (dashboard.category_days.empty() ||
+            dashboard.category_days.back().category_id != category_id) {
+            dashboard.category_days.push_back(CategoryDailyTotals{.category_id = category_id});
+        }
+        dashboard.category_days.back().days.push_back(DailyTotal{
+            .date = category_daily.text(1),
+            .amount_cents = category_daily.integer(2),
+            .expense_count = category_daily.intValue(3),
+        });
+    }
     return dashboard;
 }
 

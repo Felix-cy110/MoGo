@@ -107,3 +107,16 @@ export const buildAnalyticsView = (dashboard, period) => {
     }))
   };
 };
+
+export const resolveSelectedAnalyticsCategory = (dashboard, view, selectedCategoryId) => {
+  if (selectedCategoryId == null || !Array.isArray(dashboard?.categoryDays)) return null;
+  return view?.categoryTotals?.find((category) => category.categoryId === selectedCategoryId) || null;
+};
+
+export const buildCategoryTrendDays = (dashboard, view, selectedCategoryId) => {
+  if (selectedCategoryId == null || !Array.isArray(dashboard?.categoryDays)) {
+    return view?.days || [];
+  }
+  const entry = dashboard.categoryDays.find((item) => item.categoryId === selectedCategoryId);
+  return fillDaysInRange(entry?.days || [], view?.startDate, view?.endDate);
+};

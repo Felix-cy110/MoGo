@@ -396,6 +396,45 @@ button, input, select, textarea { font: inherit; }
 }
 .analytics-category-row + .analytics-category-row { border-top: 1px solid #e2e8f0; }
 .dark .analytics-category-row + .analytics-category-row { border-color: #1e293b; }
+.analytics-category-row-button {
+  width: 100%;
+  border-top: 0;
+  border-right: 0;
+  border-bottom: 0;
+  border-left: 3px solid transparent;
+  background: transparent;
+  padding-right: 0.625rem;
+  padding-left: 0.625rem;
+  text-align: left;
+  cursor: pointer;
+  transition: background-color 150ms ease, border-color 150ms ease;
+}
+.analytics-category-row-button:hover { background: #f8fafc; }
+.analytics-category-row-button:focus-visible { outline: 2px solid #64748b; outline-offset: -2px; }
+.analytics-category-row-selected,
+.analytics-category-row-selected:hover {
+  border-left-color: #334155;
+  background: #f1f5f9;
+}
+.dark .analytics-category-row-button:hover { background: rgba(30, 41, 59, 0.5); }
+.dark .analytics-category-row-selected,
+.dark .analytics-category-row-selected:hover {
+  border-left-color: #cbd5e1;
+  background: #0f172a;
+}
+.analytics-clear-category {
+  border: 0;
+  background: transparent;
+  padding: 0.25rem 0.375rem;
+  font-size: 0.8125rem;
+  font-weight: 500;
+  color: #475569;
+  cursor: pointer;
+}
+.analytics-clear-category:hover { color: #0f172a; }
+.analytics-clear-category:focus-visible { outline: 2px solid #64748b; outline-offset: 1px; }
+.dark .analytics-clear-category { color: #94a3b8; }
+.dark .analytics-clear-category:hover { color: #f8fafc; }
 
 @media (max-width: 640px) {
   .analytics-tabs { width: 100%; }

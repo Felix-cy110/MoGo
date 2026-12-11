@@ -442,3 +442,59 @@ test('uses the finance analytics API contract', async () => {
   await api.getAnalytics('2026-11-16', '2026-11-18');
   assert.equal(calls[0].url, '/api/analytics?startDate=2026-11-16&endDate=2026-11-18');
 });
+
+test('filters analytics trend days by selected category and falls back when unavailable', async () => {
+  const {
+    ANALYTICS_PERIOD,
+    buildAnalyticsView,
+    buildCategoryTrendDays,
+    resolveSelectedAnalyticsCategory
+  } = await import('../src/index.js');
+  const dashboard = {
+    startDate: '2026-11-16',
+    endDate: '2026-11-18',
+    earliestExpenseDate: '2026-11-16',
+    totalAmountCents: 3800,
+    expenseCount: 3,
+    days: [
+      { date: '2026-11-16', amountCents: 1800, expenseCount: 1 },
+      { date: '2026-11-17', amountCents: 2000, expenseCount: 2 }
+    ],
+    categoryTotals: [
+      { categoryId: 1, categoryCode: 'MEAL', categoryName: '正餐', amountCents: 2600, expenseCount: 2 },
+      { categoryId: 2, categoryCode: 'COMMUTE', categoryName: '通勤', amountCents: 1200, expenseCount: 1 }
+    ],
+    categoryDays: [
+      {
+        categoryId: 1,
+        days: [
+          { date: '2026-11-16', amountCents: 1800, expenseCount: 1 },
+          { date: '2026-11-17', amountCents: 800, expenseCount: 1 }
+        ]
+      },
+      {
+        categoryId: 2,
+        days: [{ date: '2026-11-17', amountCents: 1200, expenseCount: 1 }]
+      }
+    ]
+  };
+  const view = buildAnalyticsView(dashboard, ANALYTICS_PERIOD.WEEK);
+  assert.equal(resolveSelectedAnalyticsCategory(dashboard, view, 2)?.categoryCode, 'COMMUTE');
+  assert.deepEqual(buildCategoryTrendDays(dashboard, view, 2), [
+    { date: '2026-11-16', amountCents: 0, expenseCount: 0 },
+    { date: '2026-11-17', amountCents: 1200, expenseCount: 1 },
+    { date: '2026-11-18', amountCents: 0, expenseCount: 0 }
+  ]);
+  assert.deepEqual(buildCategoryTrendDays(dashboard, view, null), view.days);
+  assert.equal(resolveSelectedAnalyticsCategory(dashboard, view, 999), null);
+  assert.deepEqual(buildCategoryTrendDays(dashboard, view, 999), [
+    { date: '2026-11-16', amountCents: 0, expenseCount: 0 },
+    { date: '2026-11-17', amountCents: 0, expenseCount: 0 },
+    { date: '2026-11-18', amountCents: 0, expenseCount: 0 }
+  ]);
+
+  const legacyDashboard = { ...dashboard };
+  delete legacyDashboard.categoryDays;
+  assert.equal(resolveSelectedAnalyticsCategory(legacyDashboard, view, 1), null);
+  assert.deepEqual(buildCategoryTrendDays(legacyDashboard, view, 1), view.days);
+});

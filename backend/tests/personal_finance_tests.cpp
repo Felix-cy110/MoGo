@@ -223,6 +223,23 @@ void testAnalyticsDashboard() {
             "analytics categories must sort by amount descending");
     require(dashboard.category_totals.front().amount_cents == 2600,
             "analytics category total must sum all days");
+    require(dashboard.category_days.size() == 2,
+            "analytics must group daily totals per category");
+    const auto findCategoryDays = [&](std::int64_t category_id) -> const CategoryDailyTotals* {
+        for (const auto& entry : dashboard.category_days) {
+            if (entry.category_id == category_id) return &entry;
+        }
+        return nullptr;
+    };
+    const auto* meal_days = findCategoryDays(meal.id);
+    const auto* commute_days = findCategoryDays(commute.id);
+    require(meal_days != nullptr && meal_days->days.size() == 2 &&
+                meal_days->days[0].date == "2026-11-16" && meal_days->days[0].amount_cents == 1800 &&
+                meal_days->days[1].date == "2026-11-17" && meal_days->days[1].amount_cents == 800,
+            "meal category_days must include only in-range daily totals");
+    require(commute_days != nullptr && commute_days->days.size() == 1 &&
+                commute_days->days[0].date == "2026-11-17" && commute_days->days[0].amount_cents == 1200,
+            "commute category_days must include its in-range daily total");
     const AnalyticsDashboard narrower = service.getAnalytics("2026-11-17", "2026-11-18");
     require(narrower.earliest_expense_date == std::optional<std::string>("2026-11-16"),
             "earliest_expense_date must reflect the ledger minimum even outside the requested range");
