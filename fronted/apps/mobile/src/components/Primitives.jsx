@@ -46,17 +46,26 @@ export function Page({ children, plain = false }) {
     </KeyboardAvoidingView>
   );
 }
-export function Section({ title, children, plain = false }) {
+export function Section({ title, action = null, children, plain = false }) {
   const { colors } = usePreferences();
   return (
     <View style={styles.section}>
       {title && (
-        <Label
-          accessibilityRole="header"
-          style={[styles.heading, plain && styles.plainHeading]}
+        <View
+          style={[
+            styles.sectionHeader,
+            styles.heading,
+            plain && styles.plainHeading,
+          ]}
         >
-          {title}
-        </Label>
+          <Label
+            accessibilityRole="header"
+            style={[styles.sectionTitle, styles.headingText]}
+          >
+            {title}
+          </Label>
+          {action}
+        </View>
       )}
       <View
         style={!plain && [styles.card, { backgroundColor: colors.surface }]}
@@ -233,7 +242,15 @@ const styles = StyleSheet.create({
   text: { fontSize: 15, lineHeight: 22 },
   page: { padding: 16, paddingBottom: 32, flexGrow: 1 },
   section: { marginBottom: 16 },
-  heading: { fontWeight: '600', marginBottom: 8 },
+  sectionHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 12,
+  },
+  sectionTitle: { flexShrink: 1 },
+  headingText: { fontWeight: '600' },
+  heading: { marginBottom: 8 },
   plainHeading: { marginBottom: 12 },
   card: { borderRadius: 8, overflow: 'hidden' },
   row: {

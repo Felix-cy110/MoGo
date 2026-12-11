@@ -37,6 +37,9 @@ const MAX_POINT_MARKERS = 45;
 
 function LineChart({ days, language, label }) {
   const [selectedIndex, setSelectedIndex] = useState(null);
+  useEffect(() => {
+    setSelectedIndex(null);
+  }, [days]);
   const { width, height, padding, chartWidth, chartHeight, points, linePoints, areaPoints, labelPoints } = useMemo(
     () => buildTrendChart(days),
     [days]
@@ -175,6 +178,15 @@ export function AnalyticsScreen({ onBack, onOpenProfile, onOpenSettings }) {
   const nextPeriodLabel = t(
     analytics.period === ANALYTICS_PERIOD.MONTH ? 'nextMonth' : 'nextWeek'
   );
+  const selectedCategoryMessageKey = analytics.selectedCategory
+    ? resolveCategoryMessageKey(analytics.selectedCategory)
+    : null;
+  const selectedCategoryName = analytics.selectedCategory
+    ? (selectedCategoryMessageKey ? t(selectedCategoryMessageKey) : analytics.selectedCategory.categoryName)
+    : '';
+  const trendTitle = analytics.selectedCategory
+    ? t('spendingTrendByCategory', { category: selectedCategoryName })
+    : t('spendingTrend');
 
   return (
     <main className="min-h-screen bg-white text-slate-900 transition-colors dark:bg-slate-950 dark:text-slate-100">
@@ -268,12 +280,23 @@ export function AnalyticsScreen({ onBack, onOpenProfile, onOpenSettings }) {
             ) : (
               <div className="mt-8 grid gap-8 lg:grid-cols-[1.35fr_1fr]">
                 <section>
-                  <h2 className="section-title">{t('spendingTrend')}</h2>
+                  <div className="flex items-center justify-between gap-3">
+                    <h2 className="section-title">{trendTitle}</h2>
+                    {analytics.selectedCategory && (
+                      <button
+                        className="analytics-clear-category"
+                        type="button"
+                        onClick={analytics.clearSelectedCategory}
+                      >
+                        {t('showAllCategories')}
+                      </button>
+                    )}
+                  </div>
                   <div className="analytics-line-chart mt-4">
                     <LineChart
-                      days={analytics.view.days}
+                      days={analytics.trendDays}
                       language={language}
-                      label={t('spendingTrend')}
+                      label={trendTitle}
                     />
                   </div>
                 </section>
@@ -285,8 +308,10 @@ export function AnalyticsScreen({ onBack, onOpenProfile, onOpenSettings }) {
                       const messageKey = resolveCategoryMessageKey(category);
                       const name = messageKey ? t(messageKey) : category.categoryName;
                       const percent = category.sharePercent;
-                      return (
-                        <div className="analytics-category-row" key={category.categoryId}>
+                      const selected = analytics.canFilterByCategory
+                        && analytics.selectedCategoryId === category.categoryId;
+                      const content = (
+                        <>
                           <div className="min-w-0">
                             <p className="truncate text-sm font-medium">{name}</p>
                             <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
@@ -294,6 +319,26 @@ export function AnalyticsScreen({ onBack, onOpenProfile, onOpenSettings }) {
                             </p>
                           </div>
                           <p className="text-sm font-medium">{formatMoney(category.amountCents, language)}</p>
+                        </>
+                      );
+                      if (analytics.canFilterByCategory) {
+                        return (
+                          <button
+                            key={category.categoryId}
+                            type="button"
+                            className={selected
+                              ? 'analytics-category-row analytics-category-row-button analytics-category-row-selected'
+                              : 'analytics-category-row analytics-category-row-button'}
+                            aria-pressed={selected}
+                            onClick={() => analytics.toggleCategory(category.categoryId)}
+                          >
+                            {content}
+                          </button>
+                        );
+                      }
+                      return (
+                        <div className="analytics-category-row" key={category.categoryId}>
+                          {content}
                         </div>
                       );
                     })}

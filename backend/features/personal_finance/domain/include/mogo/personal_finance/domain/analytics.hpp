@@ -2,6 +2,7 @@
 
 #include "mogo/personal_finance/domain/dashboard.hpp"
 
+#include <cstdint>
 #include <optional>
 #include <string>
 #include <vector>
@@ -14,6 +15,11 @@ struct DailyTotal {
     int expense_count{};
 };
 
+struct CategoryDailyTotals {
+    std::int64_t category_id{};
+    std::vector<DailyTotal> days;
+};
+
 struct AnalyticsDashboard {
     std::string start_date;
     std::string end_date;
@@ -22,6 +28,7 @@ struct AnalyticsDashboard {
     int expense_count{};
     std::vector<DailyTotal> days;
     std::vector<CategoryTotal> category_totals;
+    std::vector<CategoryDailyTotals> category_days;
 };
 
 }  // namespace mogo::personal_finance

@@ -312,6 +312,88 @@ test('all-time analytics omits dense Circle nodes, renders active point on scrub
   expect(JSON.stringify(tree.toJSON())).toContain(formatMoney(5000, 'en'));
 });
 
+test('tapping a category in breakdown filters the spending trend chart and toggles back to all', async () => {
+  const api = {
+    getAnalytics: jest.fn(async (startDate, endDate) => ({
+      startDate,
+      endDate,
+      earliestExpenseDate: startDate,
+      totalAmountCents: 3800,
+      expenseCount: 3,
+      days: [
+        { date: startDate, amountCents: 1800, expenseCount: 1 },
+        { date: endDate, amountCents: 2000, expenseCount: 2 },
+      ],
+      categoryTotals: [
+        {
+          categoryId: 1,
+          categoryCode: 'MEAL',
+          amountCents: 2600,
+          expenseCount: 2,
+        },
+        {
+          categoryId: 2,
+          categoryCode: 'COMMUTE',
+          amountCents: 1200,
+          expenseCount: 1,
+        },
+      ],
+      categoryDays: [
+        {
+          categoryId: 1,
+          days: [
+            { date: startDate, amountCents: 1800, expenseCount: 1 },
+            { date: endDate, amountCents: 800, expenseCount: 1 },
+          ],
+        },
+        {
+          categoryId: 2,
+          days: [{ date: endDate, amountCents: 1200, expenseCount: 1 }],
+        },
+      ],
+    })),
+  };
+
+  await render(<AnalyticsScreen api={api} />, 'zh', 'dark');
+  const initialDays = tree.root.findByType(TrendChart).props.days;
+  expect(initialDays[0].amountCents).toBe(1800);
+  expect(initialDays.at(-1).amountCents).toBe(2000);
+  expect(button('showAllCategories')).toBeUndefined();
+
+  await act(async () => button('categoryCommute').props.onPress());
+  const commuteDays = tree.root.findByType(TrendChart).props.days;
+  expect(commuteDays).toHaveLength(initialDays.length);
+  expect(commuteDays[0].amountCents).toBe(0);
+  expect(commuteDays.at(-1).amountCents).toBe(1200);
+  expect(button('categoryCommute').props.accessibilityState.selected).toBe(true);
+  expect(button('showAllCategories')).toBeDefined();
+  expect(JSON.stringify(tree.toJSON())).toContain(
+    i18n.t('spendingTrendByCategory', { category: i18n.t('categoryCommute') }),
+  );
+
+  // Switch directly to another category.
+  await act(async () => button('categoryMeal').props.onPress());
+  const mealDays = tree.root.findByType(TrendChart).props.days;
+  expect(mealDays[0].amountCents).toBe(1800);
+  expect(mealDays.at(-1).amountCents).toBe(800);
+  expect(button('categoryMeal').props.accessibilityState.selected).toBe(true);
+  expect(button('categoryCommute').props.accessibilityState.selected).toBe(
+    false,
+  );
+
+  // Tapping the active category again restores all-category trend.
+  await act(async () => button('categoryMeal').props.onPress());
+  expect(tree.root.findByType(TrendChart).props.days).toEqual(initialDays);
+  expect(button('showAllCategories')).toBeUndefined();
+
+  // Selecting and clearing via showAllCategories button also restores all-category trend.
+  await act(async () => button('categoryCommute').props.onPress());
+  expect(button('showAllCategories')).toBeDefined();
+  await act(async () => button('showAllCategories').props.onPress());
+  expect(tree.root.findByType(TrendChart).props.days).toEqual(initialDays);
+  expect(button('showAllCategories')).toBeUndefined();
+});
+
 test('category search, editing modal and deletion preserve Web interactions', async () => {
   jest.useFakeTimers();
   const api = {

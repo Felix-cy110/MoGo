@@ -55,7 +55,14 @@ int main() {
             const auto dashboard = call(core, "finance.getDashboard", {{"date", "2026-11-19"}});
             check(dashboard.at("expenses")[0].at("categoryName") == "咖啡☕", "Historical category preserved");
             const auto analytics = call(core, "finance.getAnalytics", {{"startDate", "2026-11-01"}, {"endDate", "2026-11-19"}});
-            check(analytics.at("totalAmountCents") == 10100 && analytics.at("earliestExpenseDate") == "2026-11-19", "Analytics contract");
+            check(analytics.at("totalAmountCents") == 10100 &&
+                      analytics.at("earliestExpenseDate") == "2026-11-19" &&
+                      analytics.at("categoryDays").size() == 1 &&
+                      analytics.at("categoryDays")[0].at("categoryId") == custom_id &&
+                      analytics.at("categoryDays")[0].at("days").size() == 1 &&
+                      analytics.at("categoryDays")[0].at("days")[0].at("date") == "2026-11-19" &&
+                      analytics.at("categoryDays")[0].at("days")[0].at("amountCents") == 10100,
+                  "Analytics contract");
             call(core, "profile.saveProfile", {{"name", "离线用户🐶"}, {"monthlyIncomeCents", 123456}});
             const auto backup = call(core, "backup.exportData", {{"password", "native-password"}});
             check(backup.at("fileName").get<std::string>().ends_with(".mogo"), "Backup file contract");

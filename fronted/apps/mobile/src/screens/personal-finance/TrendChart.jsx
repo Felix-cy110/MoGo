@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 import Svg, {
   Circle,
@@ -20,11 +20,14 @@ import { usePreferences } from '../../platform/PreferencesProvider';
 
 const MAX_POINT_MARKERS = 45;
 
-export default function TrendChart({ days }) {
+export default function TrendChart({ days, label }) {
   const [width, setWidth] = useState(300);
   const [selected, setSelected] = useState(null);
   const { colors } = usePreferences();
   const { t, i18n } = useTranslation();
+  useEffect(() => {
+    setSelected(null);
+  }, [days]);
   const chart = useMemo(
     () =>
       buildTrendChart(days, {
@@ -153,7 +156,7 @@ export default function TrendChart({ days }) {
       <View
         accessible
         accessibilityRole="adjustable"
-        accessibilityLabel={t('spendingTrend')}
+        accessibilityLabel={label || t('spendingTrend')}
         accessibilityHint={t('trendHint')}
         accessibilityValue={{
           min: 0,

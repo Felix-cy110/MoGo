@@ -45,17 +45,30 @@ Json categoryTotals(const std::vector<CategoryTotal>& values) {
 
 
 template <typename Json>
-Json analytics(const AnalyticsDashboard& value) {
+Json dailyTotals(const std::vector<DailyTotal>& values) {
     Json days = Json::array();
-    for (const auto& day : value.days) {
+    for (const auto& day : values) {
         days.push_back({{"date", day.date}, {"amountCents", day.amount_cents},
                         {"expenseCount", day.expense_count}});
+    }
+    return days;
+}
+
+
+template <typename Json>
+Json analytics(const AnalyticsDashboard& value) {
+    Json category_days = Json::array();
+    for (const auto& entry : value.category_days) {
+        category_days.push_back({{"categoryId", entry.category_id},
+                                 {"days", dailyTotals<Json>(entry.days)}});
     }
     return {{"startDate", value.start_date}, {"endDate", value.end_date},
             {"earliestExpenseDate",
              value.earliest_expense_date ? Json(*value.earliest_expense_date) : Json(nullptr)},
             {"totalAmountCents", value.total_amount_cents}, {"expenseCount", value.expense_count},
-            {"days", std::move(days)}, {"categoryTotals", categoryTotals<Json>(value.category_totals)}};
+            {"days", dailyTotals<Json>(value.days)},
+            {"categoryTotals", categoryTotals<Json>(value.category_totals)},
+            {"categoryDays", std::move(category_days)}};
 }
 
 template <typename Json>

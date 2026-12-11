@@ -16,6 +16,7 @@ import {
   Section,
 } from '../../components/Primitives';
 import { usePreferences } from '../../platform/PreferencesProvider';
+import { categoryLabel } from './categoryLabel';
 import CategoryTotals from './CategoryTotals';
 import TrendChart from './TrendChart';
 
@@ -27,6 +28,12 @@ export default function AnalyticsScreen({ api }) {
     () => new Intl.NumberFormat(getLocale(i18n.language)),
     [i18n.language],
   );
+  const selectedCategoryName = model.selectedCategory
+    ? categoryLabel(model.selectedCategory, t)
+    : '';
+  const trendTitle = model.selectedCategory
+    ? t('spendingTrendByCategory', { category: selectedCategoryName })
+    : t('spendingTrend');
   const metrics = [
     ['totalSpent', formatMoney(model.view.totalAmountCents, i18n.language)],
     ['dailyAverage', formatMoney(model.view.averageAmountCents, i18n.language)],
@@ -136,10 +143,46 @@ export default function AnalyticsScreen({ api }) {
             </Label>
           ) : (
             <>
-              <Section plain title={t('spendingTrend')}>
-                <TrendChart key={model.period} days={model.view.days} />
+              <Section
+                plain
+                title={trendTitle}
+                action={
+                  model.selectedCategory ? (
+                    <Pressable
+                      accessibilityRole="button"
+                      accessibilityLabel={t('showAllCategories')}
+                      onPress={model.clearSelectedCategory}
+                      style={({ pressed }) => [
+                        styles.clearCategory,
+                        pressed && { opacity: 0.65 },
+                      ]}
+                    >
+                      <Label
+                        style={[
+                          styles.clearCategoryLabel,
+                          { color: colors.accent },
+                        ]}
+                      >
+                        {t('showAllCategories')}
+                      </Label>
+                    </Pressable>
+                  ) : null
+                }
+              >
+                <TrendChart
+                  key={model.period}
+                  days={model.trendDays}
+                  label={trendTitle}
+                />
               </Section>
-              <CategoryTotals items={model.view.categoryTotals} breakdown />
+              <CategoryTotals
+                items={model.view.categoryTotals}
+                breakdown
+                selectedCategoryId={model.selectedCategoryId}
+                onSelectCategory={
+                  model.canFilterByCategory ? model.toggleCategory : null
+                }
+              />
             </>
           )}
         </>
@@ -212,4 +255,6 @@ const styles = StyleSheet.create({
     fontVariant: ['tabular-nums'],
   },
   empty: { paddingVertical: 24 },
+  clearCategory: { minHeight: 28, justifyContent: 'center', paddingLeft: 8 },
+  clearCategoryLabel: { fontSize: 13, fontWeight: '500' },
 });

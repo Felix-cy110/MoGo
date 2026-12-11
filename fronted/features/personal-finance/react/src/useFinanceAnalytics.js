@@ -3,12 +3,15 @@ import {
   ANALYTICS_PERIOD,
   buildAnalyticsRange,
   buildAnalyticsView,
-  resolveApiErrorMessageKey
+  buildCategoryTrendDays,
+  resolveApiErrorMessageKey,
+  resolveSelectedAnalyticsCategory
 } from '@mogo/personal-finance-core';
 
 export const useFinanceAnalytics = ({ api, referenceDate = new Date() }) => {
   const [period, setPeriod] = useState(ANALYTICS_PERIOD.WEEK);
   const [periodOffset, setPeriodOffset] = useState(0);
+  const [selectedCategoryId, setSelectedCategoryId] = useState(null);
   const [dashboardState, setDashboardState] = useState({ key: null, data: null });
   const [loading, setLoading] = useState(true);
   const [feedback, setFeedback] = useState(null);
@@ -70,6 +73,29 @@ export const useFinanceAnalytics = ({ api, referenceDate = new Date() }) => {
 
   const dashboard = dashboardState.key === rangeKey ? dashboardState.data : null;
   const view = useMemo(() => buildAnalyticsView(dashboard, period), [dashboard, period]);
+  const selectedCategory = useMemo(
+    () => resolveSelectedAnalyticsCategory(dashboard, view, selectedCategoryId),
+    [dashboard, view, selectedCategoryId]
+  );
+  const activeCategoryId = selectedCategory?.categoryId ?? null;
+  const trendDays = useMemo(
+    () => buildCategoryTrendDays(dashboard, view, activeCategoryId),
+    [dashboard, view, activeCategoryId]
+  );
+
+  useEffect(() => {
+    if (!loading && dashboard && selectedCategoryId !== null && !selectedCategory) {
+      setSelectedCategoryId(null);
+    }
+  }, [loading, dashboard, selectedCategoryId, selectedCategory]);
+
+  const toggleCategory = useCallback((categoryId) => {
+    setSelectedCategoryId((current) => (current === categoryId ? null : categoryId));
+  }, []);
+
+  const clearSelectedCategory = useCallback(() => {
+    setSelectedCategoryId(null);
+  }, []);
 
   return {
     period,
@@ -82,6 +108,12 @@ export const useFinanceAnalytics = ({ api, referenceDate = new Date() }) => {
     range,
     dashboard,
     view,
+    selectedCategoryId: activeCategoryId,
+    selectedCategory,
+    trendDays,
+    canFilterByCategory: Array.isArray(dashboard?.categoryDays),
+    toggleCategory,
+    clearSelectedCategory,
     loading,
     feedback,
     refresh
