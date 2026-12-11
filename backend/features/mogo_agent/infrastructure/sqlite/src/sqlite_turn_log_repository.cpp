@@ -216,7 +216,7 @@ INSERT INTO mogo_agent_provider_turn_logs
      ttft_ms, ttlt_ms, cache_hit_rate)
 VALUES (?, ?, ?, ?, ?, ?, ?)
 )SQL");
-            insert_provider_turn.bind(1, id);
+            insert_provider_turn.bind(1, static_cast<std::int64_t>(id));
             insert_provider_turn.bind(2, static_cast<std::int64_t>(index));
             insert_provider_turn.bind(3, draft.provider_turns[index].request_json);
             insert_provider_turn.bind(4, draft.provider_turns[index].response_json);
