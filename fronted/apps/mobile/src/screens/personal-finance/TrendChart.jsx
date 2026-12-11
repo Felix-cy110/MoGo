@@ -20,7 +20,12 @@ import { usePreferences } from '../../platform/PreferencesProvider';
 
 const MAX_POINT_MARKERS = 45;
 
-export default function TrendChart({ days, label }) {
+export default function TrendChart({
+  days,
+  label,
+  onScrubStart,
+  onScrubEnd,
+}) {
   const [width, setWidth] = useState(300);
   const [selected, setSelected] = useState(null);
   const { colors } = usePreferences();
@@ -28,6 +33,7 @@ export default function TrendChart({ days, label }) {
   useEffect(() => {
     setSelected(null);
   }, [days]);
+  useEffect(() => () => onScrubEnd?.(), [onScrubEnd]);
   const chart = useMemo(
     () =>
       buildTrendChart(days, {
@@ -142,6 +148,13 @@ export default function TrendChart({ days, label }) {
     const next = findNearestTrendPoint(points, event.nativeEvent.locationX);
     setSelected(current => (current === next ? current : next));
   };
+  const handleResponderGrant = event => {
+    onScrubStart?.();
+    select(event);
+  };
+  const handleResponderEnd = () => {
+    onScrubEnd?.();
+  };
   return (
     <View
       onLayout={event => {
@@ -184,8 +197,10 @@ export default function TrendChart({ days, label }) {
         }
         onStartShouldSetResponder={() => days.length > 0}
         onMoveShouldSetResponder={() => days.length > 0}
-        onResponderGrant={select}
+        onResponderGrant={handleResponderGrant}
         onResponderMove={select}
+        onResponderRelease={handleResponderEnd}
+        onResponderTerminate={handleResponderEnd}
         onResponderTerminationRequest={() => false}
       >
         <Svg pointerEvents="none" width={width} height={height}>

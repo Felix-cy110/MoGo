@@ -394,6 +394,111 @@ test('tapping a category in breakdown filters the spending trend chart and toggl
   expect(button('showAllCategories')).toBeUndefined();
 });
 
+test('analytics supports smooth horizontal swipe switching with neighbor prefetch and chart scrub coordination', async () => {
+  const daySpan = (startDate, endDate) => {
+    const [sy, sm, sd] = startDate.split('-').map(Number);
+    const [ey, em, ed] = endDate.split('-').map(Number);
+    return Math.round((new Date(ey, em - 1, ed) - new Date(sy, sm - 1, sd)) / 86400000) + 1;
+  };
+  const api = {
+    getAnalytics: jest.fn(async (startDate, endDate) => ({
+      startDate,
+      endDate,
+      earliestExpenseDate: startDate,
+      totalAmountCents: daySpan(startDate, endDate) * 100,
+      expenseCount: 1,
+      days: [{ date: endDate, amountCents: 100, expenseCount: 1 }],
+      categoryTotals: [
+        {
+          categoryId: 1,
+          categoryCode: 'MEAL',
+          amountCents: daySpan(startDate, endDate) * 100,
+          expenseCount: 1,
+        },
+      ],
+    })),
+  };
+
+  await render(<AnalyticsScreen api={api} />, 'zh', 'light');
+  const pagerWrapper = () =>
+    tree.root.find(
+      node =>
+        typeof node.props.onLayout === 'function' &&
+        node.props.children?.props?.testID === 'analyticsPager',
+    );
+  const pager = () =>
+    tree.root.find(
+      node =>
+        node.props.testID === 'analyticsPager' &&
+        typeof node.props.onScroll === 'function' &&
+        typeof node.props.onMomentumScrollEnd === 'function',
+    );
+
+  await act(async () =>
+    pagerWrapper().props.onLayout({ nativeEvent: { layout: { width: 390 } } }),
+  );
+  expect(pager().props.scrollEnabled).toBe(true);
+  expect(tree.root.findAllByType(TrendChart)).toHaveLength(1);
+  expect(tree.root.findByType(TrendChart).props.days).toHaveLength(7);
+
+  // Dragging toward monthly view prefetches the 30-day window and mounts the neighbor pane while sliding.
+  await act(async () => pager().props.onScrollBeginDrag());
+  await act(async () =>
+    pager().props.onScroll({ nativeEvent: { contentOffset: { x: 180 } } }),
+  );
+  expect(
+    api.getAnalytics.mock.calls.some(([s, e]) => daySpan(s, e) === 30),
+  ).toBe(true);
+  expect(tree.root.findAllByType(TrendChart)).toHaveLength(2);
+
+  // Crossing halfway highlights monthly tab, and settling commits monthly view with only 1 active chart.
+  await act(async () =>
+    pager().props.onScroll({ nativeEvent: { contentOffset: { x: 240 } } }),
+  );
+  expect(button('monthlyAnalysis').props.accessibilityState.selected).toBe(true);
+  await act(async () =>
+    pager().props.onMomentumScrollEnd({
+      nativeEvent: { contentOffset: { x: 390 } },
+    }),
+  );
+  expect(tree.root.findAllByType(TrendChart)).toHaveLength(1);
+  expect(tree.root.findByType(TrendChart).props.days).toHaveLength(30);
+
+  // Swipe left again to all-time (365 days).
+  await act(async () => pager().props.onScrollBeginDrag());
+  await act(async () =>
+    pager().props.onScroll({ nativeEvent: { contentOffset: { x: 600 } } }),
+  );
+  await act(async () =>
+    pager().props.onMomentumScrollEnd({
+      nativeEvent: { contentOffset: { x: 780 } },
+    }),
+  );
+  expect(button('allTimeAnalysis').props.accessibilityState.selected).toBe(true);
+  expect(tree.root.findAllByType(TrendChart)).toHaveLength(1);
+  expect(tree.root.findByType(TrendChart).props.days).toHaveLength(365);
+
+  // Swipe right back to weekly (7 days); cached week renders without a loading flash.
+  await act(async () =>
+    pager().props.onMomentumScrollEnd({
+      nativeEvent: { contentOffset: { x: 0 } },
+    }),
+  );
+  expect(button('weeklyAnalysis').props.accessibilityState.selected).toBe(true);
+  expect(tree.root.findByType(TrendChart).props.days).toHaveLength(7);
+
+  // Scrubbing TrendChart disables horizontal pager scroll until finger release.
+  const chartSlider = tree.root
+    .findByType(TrendChart)
+    .find(node => !!node.props.onResponderGrant);
+  await act(async () =>
+    chartSlider.props.onResponderGrant({ nativeEvent: { locationX: 120 } }),
+  );
+  expect(pager().props.scrollEnabled).toBe(false);
+  await act(async () => chartSlider.props.onResponderRelease());
+  expect(pager().props.scrollEnabled).toBe(true);
+});
+
 test('category search, editing modal and deletion preserve Web interactions', async () => {
   jest.useFakeTimers();
   const api = {
