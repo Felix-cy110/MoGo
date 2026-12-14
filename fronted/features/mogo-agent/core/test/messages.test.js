@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
   createMoGoAgentApi,
+  extractCollapsibleJsonSegmentsForDisplay,
   extractJsonStringFieldForDisplay,
   formatAgentLogDate,
   formatJsonForDisplay,
@@ -61,6 +62,94 @@ test('extracts a multiline instructions field without changing the remaining req
       fieldsAfter: '  "status": "completed"',
     },
   );
+});
+
+test('extracts collapsible instructions and tools segments while preserving field order and trailing commas', () => {
+  const payload = JSON.stringify({
+    model: 'deepseek-flash',
+    instructions: '# System\n\nRule 1',
+    stream: true,
+    tools: [
+      { type: 'function', name: 'time_now' },
+      { type: 'function', name: 'calc_eval' },
+    ],
+    input: [{ role: 'user', content: 'hi' }],
+  });
+
+  assert.deepEqual(extractCollapsibleJsonSegmentsForDisplay(payload), [
+    {
+      kind: 'json',
+      text: '  "model": "deepseek-flash"',
+      hasTrailingComma: true,
+    },
+    {
+      kind: 'field',
+      name: 'instructions',
+      valueType: 'string',
+      content: '# System\n\nRule 1',
+      hasTrailingComma: true,
+    },
+    {
+      kind: 'json',
+      text: '  "stream": true',
+      hasTrailingComma: true,
+    },
+    {
+      kind: 'field',
+      name: 'tools',
+      valueType: 'array',
+      content: [
+        '{',
+        '  "type": "function",',
+        '  "name": "time_now"',
+        '},',
+        '{',
+        '  "type": "function",',
+        '  "name": "calc_eval"',
+        '}',
+      ].join('\n'),
+      hasTrailingComma: true,
+    },
+    {
+      kind: 'json',
+      text: [
+        '  "input": [',
+        '    {',
+        '      "role": "user",',
+        '      "content": "hi"',
+        '    }',
+        '  ]',
+      ].join('\n'),
+      hasTrailingComma: false,
+    },
+  ]);
+
+  assert.deepEqual(
+    extractCollapsibleJsonSegmentsForDisplay(
+      '{"instructions":"Sys","tools":[]}',
+    ),
+    [
+      {
+        kind: 'field',
+        name: 'instructions',
+        valueType: 'string',
+        content: 'Sys',
+        hasTrailingComma: true,
+      },
+      {
+        kind: 'field',
+        name: 'tools',
+        valueType: 'array',
+        content: '',
+        hasTrailingComma: false,
+      },
+    ],
+  );
+
+  assert.equal(extractCollapsibleJsonSegmentsForDisplay('{invalid json'), null);
+  assert.equal(extractCollapsibleJsonSegmentsForDisplay('[1, 2]'), null);
+  assert.equal(extractCollapsibleJsonSegmentsForDisplay('{"model":"deepseek-flash"}'), null);
+  assert.equal(extractCollapsibleJsonSegmentsForDisplay('{"tools":"not-array"}'), null);
 });
 
 test('formats cache hit rates with two decimal places in performance logs', () => {
