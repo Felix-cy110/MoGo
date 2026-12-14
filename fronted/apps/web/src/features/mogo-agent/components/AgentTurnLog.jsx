@@ -19,6 +19,8 @@ function ProviderTurnLog({
   performanceLabel,
   expandInstructionsLabel,
   collapseInstructionsLabel,
+  expandToolsLabel,
+  collapseToolsLabel,
 }) {
   const [isExpanded, setIsExpanded] = useState(true);
   const contentId = useId();
@@ -57,6 +59,8 @@ function ProviderTurnLog({
                   rawJson={requestJson}
                   expandInstructionsLabel={expandInstructionsLabel}
                   collapseInstructionsLabel={collapseInstructionsLabel}
+                  expandToolsLabel={expandToolsLabel}
+                  collapseToolsLabel={collapseToolsLabel}
                 />
               </dd>
             </div>
@@ -69,6 +73,8 @@ function ProviderTurnLog({
                   rawJson={responseJson}
                   expandInstructionsLabel={expandInstructionsLabel}
                   collapseInstructionsLabel={collapseInstructionsLabel}
+                  expandToolsLabel={expandToolsLabel}
+                  collapseToolsLabel={collapseToolsLabel}
                 />
               </dd>
             </div>
@@ -204,6 +210,8 @@ export function AgentTurnLog({
                   performanceLabel={t('mogoAgentLogPerformance')}
                   expandInstructionsLabel={t('mogoAgentLogExpandInstructions')}
                   collapseInstructionsLabel={t('mogoAgentLogCollapseInstructions')}
+                  expandToolsLabel={t('mogoAgentLogExpandTools')}
+                  collapseToolsLabel={t('mogoAgentLogCollapseTools')}
                 />
               ));
             }
