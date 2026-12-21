@@ -62,12 +62,11 @@ export function BudgetOverview({
                     id="budget"
                     className="field form-row-field min-w-0 flex-1"
                     type="number"
-                    min="0.01"
+                    min="0"
                     step="0.01"
                     value={budgetInput}
                     onChange={(event) => onBudgetChange(event.target.value)}
                     placeholder={t('budgetPlaceholder')}
-                    required
                   />
                   <button className="form-row-submit" type="submit">{t('saveBudget')}</button>
                 </div>

@@ -7,8 +7,8 @@ namespace mogo::personal_finance {
 
 BudgetInput BudgetService::saveBudget(const BudgetInput& input) {
     validateDate(input.date);
-    if (input.amount_cents <= 0) {
-        throw mogo::core_shared::ApplicationError(400, "VALIDATION_ERROR", "预算金额必须大于零");
+    if (input.amount_cents < 0) {
+        throw mogo::core_shared::ApplicationError(400, "VALIDATION_ERROR", "预算金额不能为负数");
     }
     FinanceTransaction transaction(transactions_);
     budgets_.saveBudget(input.date, input.amount_cents);

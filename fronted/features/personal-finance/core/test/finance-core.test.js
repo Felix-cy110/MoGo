@@ -8,6 +8,7 @@ import {
   createDailyFinanceAccess,
   createExpenseDraft,
   formatLocalDate,
+  parseBudgetInputCents,
   shiftLocalDate,
   isOtherCategory,
   NOTE_POLICY,
@@ -19,6 +20,13 @@ import {
 test('converts money without storing decimals', () => {
   assert.equal(yuanToCents('25.50'), 2550);
   assert.equal(centsToYuan(2550), '25.50');
+  assert.equal(parseBudgetInputCents(''), 0);
+  assert.equal(parseBudgetInputCents('   '), 0);
+  assert.equal(parseBudgetInputCents(null), 0);
+  assert.equal(parseBudgetInputCents('0'), 0);
+  assert.equal(parseBudgetInputCents('25.5'), 2550);
+  assert.equal(parseBudgetInputCents('-1'), -100);
+  assert.equal(Number.isNaN(parseBudgetInputCents('abc')), true);
 });
 
 test('creates editable drafts and normalized update payloads', () => {
@@ -90,7 +98,8 @@ test('edits only records created today when viewing yesterday', () => {
 });
 
 test('enforces budget and required-note rules', () => {
-  assert.equal(validateExpenseDraft({ budgetSet: false }), 'budgetMissing');
+  assert.equal(validateExpenseDraft({ budgetSet: false, amountCents: 100 }), null);
+  assert.equal(validateExpenseDraft({ budgetSet: false, budgetRequired: true, amountCents: 100 }), 'budgetMissing');
   assert.equal(validateExpenseDraft({ budgetSet: false, budgetRequired: false, amountCents: 100 }), null);
   assert.equal(validateExpenseDraft({ budgetSet: true, amountCents: 0 }), 'invalidAmount');
   assert.equal(validateExpenseDraft({

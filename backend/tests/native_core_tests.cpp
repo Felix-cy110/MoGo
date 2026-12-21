@@ -43,6 +43,8 @@ int main() {
             custom_id = call(core, "finance.addCategory", {{"name", "咖啡☕"}}).at("id");
             rejects(core, "finance.addCategory", {{"name", "咖啡☕"}}, "CATEGORY_NAME_EXISTS");
             check(call(core, "finance.searchCategories", {{"query", "咖"}}).size() == 1, "Fuzzy search");
+            check(call(core, "finance.saveBudget", {{"date", "2026-11-18"}, {"amountCents", 0}}).at("amountCents") == 0, "Zero budget contract");
+            rejects(core, "finance.saveBudget", {{"date", "2026-11-18"}, {"amountCents", -1}}, "VALIDATION_ERROR");
             call(core, "finance.saveBudget", {{"date", "2026-11-19"}, {"amountCents", 10000}});
             rejects(core, "finance.addExpense", {{"date", "2026-11-19"}, {"amountCents", 100}, {"categoryId", other_id}}, "NOTE_REQUIRED");
             auto expense = call(core, "finance.addExpense", {{"date", "2026-11-19"}, {"amountCents", 8100}, {"categoryId", custom_id}, {"clientRequestId", "native-1"}});

@@ -712,6 +712,89 @@ test('finance requires Other notes and shows budget alerts after insertion', asy
   );
 });
 
+test('finance defaults empty daily budget to zero when saving, adding, and editing expenses', async () => {
+  const zeroBudgetDashboard = {
+    ...dashboard,
+    budgetSet: false,
+    budgetAmountCents: 0,
+    remainingAmountCents: 0,
+    usagePercent: 0,
+  };
+  const api = {
+    getCategories: async () => categories,
+    getDashboard: async () => zeroBudgetDashboard,
+    saveBudget: jest.fn(async () => {}),
+    addExpense: jest.fn(async () => ({ alerts: [] })),
+    updateExpense: jest.fn(async () => ({ alerts: [] })),
+  };
+  await render(
+    <FinanceScreen api={api} navigate={jest.fn()} date="2026-11-19" />,
+  );
+
+  // Saving empty budget persists 0.
+  const saveBudgetBtn = () =>
+    tree.root
+      .findAllByType(Action)
+      .find(item => item.props.title === i18n.t('saveBudget'))
+      .props.onPress();
+  await act(async () => saveBudgetBtn());
+  expect(api.saveBudget).toHaveBeenLastCalledWith('2026-11-19', 0);
+
+  // Negative budget is rejected before calling the API.
+  await act(async () =>
+    tree.root.findAllByType(TextInput)[0].props.onChangeText('-10'),
+  );
+  await act(async () => saveBudgetBtn());
+  expect(api.saveBudget).toHaveBeenCalledTimes(1);
+  expect(Alert.alert).toHaveBeenLastCalledWith(
+    i18n.t('validationError'),
+    '',
+    expect.any(Array),
+    expect.any(Object),
+  );
+
+  // Clearing budget and adding an expense saves budget as 0 first, then inserts the expense.
+  await act(async () =>
+    tree.root.findAllByType(TextInput)[0].props.onChangeText(''),
+  );
+  await act(async () =>
+    tree.root.findAllByType(TextInput)[1].props.onChangeText('25.00'),
+  );
+  const submit = () =>
+    tree.root
+      .findAllByType(Action)
+      .find(item => item.props.title === i18n.t('submit'))
+      .props.onPress();
+  await act(async () => submit());
+  expect(api.saveBudget).toHaveBeenLastCalledWith('2026-11-19', 0);
+  expect(api.saveBudget).toHaveBeenCalledTimes(2);
+  expect(api.addExpense).toHaveBeenCalledWith(
+    expect.objectContaining({
+      date: '2026-11-19',
+      amountCents: 2500,
+      categoryId: 1,
+    }),
+  );
+
+  // Editing an existing expense on a zero-budget day succeeds without budgetMissing.
+  const expenseRow = tree.root.findAll(
+    node =>
+      node.props.accessibilityLabel?.startsWith?.(i18n.t('editExpenseTitle')) &&
+      node.props.onPress,
+  )[0];
+  await act(async () => expenseRow.props.onPress());
+  const updateBtn = () =>
+    tree.root
+      .findAllByType(Action)
+      .find(item => item.props.title === i18n.t('updateExpense'))
+      .props.onPress();
+  await act(async () => updateBtn());
+  expect(api.updateExpense).toHaveBeenCalledWith(
+    1,
+    expect.objectContaining({ amountCents: 5000, categoryId: 1 }),
+  );
+});
+
 test('failed profile loading never exposes an editable empty form', async () => {
   await render(
     <ProfileScreen
