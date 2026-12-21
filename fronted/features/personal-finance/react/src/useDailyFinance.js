@@ -9,6 +9,7 @@ import {
   createExpenseDraft,
   findCategory,
   formatLocalDate,
+  parseBudgetInputCents,
   resolveApiErrorMessageKey,
   shiftLocalDate,
   sortCategoriesOtherLast,
@@ -67,9 +68,15 @@ export const useDailyFinance = ({ api, initialDate = formatLocalDate() }) => {
     refresh().catch(() => setFeedback({ type: 'error', key: 'loadFailed' }));
   }, [refresh]);
 
+  const resolveBudgetCents = useCallback(() => {
+    const budgetCents = parseBudgetInputCents(budgetInput);
+    if (!Number.isFinite(budgetCents) || budgetCents < 0) return null;
+    return budgetCents;
+  }, [budgetInput]);
+
   const persistBudget = useCallback(
-    () => api.saveBudget(date, yuanToCents(budgetInput)),
-    [api, budgetInput, date]
+    (budgetCents) => api.saveBudget(date, budgetCents),
+    [api, date]
   );
 
   const saveBudget = useCallback(async () => {
@@ -78,8 +85,13 @@ export const useDailyFinance = ({ api, initialDate = formatLocalDate() }) => {
       setFeedback({ type: 'error', key: 'yesterdayReadOnlyHint' });
       return false;
     }
+    const budgetCents = resolveBudgetCents();
+    if (budgetCents === null) {
+      setFeedback({ type: 'error', key: 'validationError' });
+      return false;
+    }
     try {
-      await persistBudget();
+      await persistBudget(budgetCents);
       await refresh();
       setFeedback({ type: 'success', key: 'saved' });
       return true;
@@ -87,14 +99,14 @@ export const useDailyFinance = ({ api, initialDate = formatLocalDate() }) => {
       setFeedback({ type: 'error', key: resolveApiErrorMessageKey(error.code) });
       return false;
     }
-  }, [access.canSaveBudget, persistBudget, refresh]);
+  }, [access.canSaveBudget, persistBudget, refresh, resolveBudgetCents]);
 
   const addExpense = useCallback(async () => {
     setFeedback(null);
     const amountCents = yuanToCents(form.amount);
     const validationKey = validateExpenseDraft({
       budgetSet: dashboard?.budgetSet || access.canSaveBudget,
-      budgetRequired: access.isToday,
+      budgetRequired: false,
       amountCents,
       category: selectedCategory,
       note: form.note
@@ -104,8 +116,14 @@ export const useDailyFinance = ({ api, initialDate = formatLocalDate() }) => {
       return false;
     }
 
+    const budgetCents = access.canSaveBudget ? resolveBudgetCents() : 0;
+    if (access.canSaveBudget && budgetCents === null) {
+      setFeedback({ type: 'error', key: 'validationError' });
+      return false;
+    }
+
     try {
-      if (access.canSaveBudget) await persistBudget();
+      if (access.canSaveBudget) await persistBudget(budgetCents);
       const response = await api.addExpense(buildExpensePayload({
         date,
         amountCents,
@@ -121,7 +139,7 @@ export const useDailyFinance = ({ api, initialDate = formatLocalDate() }) => {
       setFeedback({ type: 'error', key: resolveApiErrorMessageKey(error.code) });
       return false;
     }
-  }, [access.canSaveBudget, access.isToday, api, dashboard?.budgetSet, date, form, persistBudget, refresh, selectedCategory]);
+  }, [access.canSaveBudget, api, dashboard?.budgetSet, date, form, persistBudget, refresh, resolveBudgetCents, selectedCategory]);
 
   const startEditingExpense = useCallback((expense) => {
     setFeedback(null);
@@ -149,6 +167,7 @@ export const useDailyFinance = ({ api, initialDate = formatLocalDate() }) => {
     const amountCents = yuanToCents(editForm.amount);
     const validationKey = validateExpenseDraft({
       budgetSet: dashboard?.budgetSet,
+      budgetRequired: false,
       amountCents,
       category: selectedEditCategory,
       note: editForm.note

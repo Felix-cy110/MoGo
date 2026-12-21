@@ -258,6 +258,25 @@ void testExpenseWorkflow() {
     const auto other = categoryByCode(categories, "OTHER");
     const std::string date = "2026-11-17";
 
+    requireApplicationError("VALIDATION_ERROR", [&] {
+        service.saveBudget(BudgetInput{.date = date, .amount_cents = -1});
+    });
+
+    const std::string zero_budget_date = "2026-11-16";
+    const auto zero_saved = service.saveBudget(BudgetInput{.date = zero_budget_date, .amount_cents = 0});
+    require(zero_saved.amount_cents == 0, "zero budget must be accepted");
+    const auto zero_expense = service.addExpense(ExpenseInput{
+        .date = zero_budget_date,
+        .amount_cents = 500,
+        .category_id = meal.id,
+        .note = "无预算",
+    });
+    require(zero_expense.alerts.empty(), "zero budget must not trigger alerts");
+    const Dashboard zero_dashboard = service.getDashboard(zero_budget_date);
+    require(zero_dashboard.budget_amount_cents == 0, "zero budget dashboard amount must be zero");
+    require(zero_dashboard.remaining_amount_cents == 0, "zero budget remaining amount must be zero");
+    require(zero_dashboard.usage_percent == 0, "zero budget usage percent must be zero");
+
     service.saveBudget(BudgetInput{.date = date, .amount_cents = 10000});
     requireApplicationError("NOTE_REQUIRED", [&] {
         service.addExpense(ExpenseInput{

@@ -8,7 +8,7 @@ export const NOTE_POLICY = Object.freeze({
 export const findCategory = (categories, categoryId) =>
   categories.find((category) => String(category.id) === String(categoryId));
 
-export const validateExpenseDraft = ({ budgetSet, budgetRequired = true, amountCents, category, note }) => {
+export const validateExpenseDraft = ({ budgetSet, budgetRequired = false, amountCents, category, note }) => {
   if (budgetRequired && !budgetSet) return 'budgetMissing';
   if (!Number.isFinite(amountCents) || amountCents <= 0) return 'invalidAmount';
   if (category?.notePolicy === NOTE_POLICY.REQUIRED && !note?.trim()) return 'noteRequired';
