@@ -1,10 +1,7 @@
 import React, { createContext, useContext, useRef, useState } from 'react';
 import {
   ActivityIndicator,
-  KeyboardAvoidingView,
-  Platform,
   Pressable,
-  ScrollView,
   StyleSheet,
   Text,
   TextInput,
@@ -12,6 +9,9 @@ import {
 } from 'react-native';
 import { useTranslation } from 'react-i18next';
 import { usePreferences } from '../platform/PreferencesProvider';
+import KeyboardAwareScrollView, {
+  KeyboardScrollContext,
+} from './KeyboardAwareScrollView';
 
 export function Label({ children, muted = false, style, ...props }) {
   const { colors } = usePreferences();
@@ -33,17 +33,11 @@ const FormSheetContext = createContext(false);
 export function Page({ children, plain = false }) {
   const { colors } = usePreferences();
   return (
-    <KeyboardAvoidingView
-      style={[styles.flex, plain && { backgroundColor: colors.surface }]}
-      behavior={Platform.OS === 'ios' ? 'padding' : undefined}
-    >
-      <ScrollView
-        keyboardShouldPersistTaps="handled"
-        contentContainerStyle={styles.page}
-      >
+    <View style={[styles.flex, plain && { backgroundColor: colors.surface }]}>
+      <KeyboardAwareScrollView contentContainerStyle={styles.page}>
         {children}
-      </ScrollView>
-    </KeyboardAvoidingView>
+      </KeyboardAwareScrollView>
+    </View>
   );
 }
 export function Section({ title, action = null, children, plain = false }) {
@@ -118,16 +112,42 @@ export function Field({
   onChangeText,
   numeric = false,
   action,
+  onFocus,
+  onBlur,
+  onContentSizeChange,
   ...props
 }) {
   const { colors } = usePreferences();
   const sheet = useContext(FormSheetContext);
+  const keyboardScroll = useContext(KeyboardScrollContext);
+  const inputRef = useRef(null);
+  const focusedRef = useRef(false);
+  const handleFocus = event => {
+    focusedRef.current = true;
+    keyboardScroll?.focusInput(inputRef.current);
+    onFocus?.(event);
+  };
+  const handleBlur = event => {
+    focusedRef.current = false;
+    keyboardScroll?.blurInput(inputRef.current);
+    onBlur?.(event);
+  };
+  const handleContentSizeChange = event => {
+    if (props.multiline && focusedRef.current) {
+      keyboardScroll?.focusInput(inputRef.current);
+    }
+    onContentSizeChange?.(event);
+  };
   return (
     <Row label={label} action={action} alignStart={props.multiline}>
       <TextInput
+        ref={inputRef}
         accessibilityLabel={label}
         value={value}
         onChangeText={onChangeText}
+        onFocus={handleFocus}
+        onBlur={handleBlur}
+        onContentSizeChange={handleContentSizeChange}
         keyboardType={numeric ? 'decimal-pad' : 'default'}
         placeholderTextColor={colors.muted}
         style={[

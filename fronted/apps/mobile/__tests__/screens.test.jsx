@@ -6,6 +6,7 @@ import {
   Keyboard,
   KeyboardAvoidingView,
   Platform,
+  ScrollView,
   StyleSheet,
   TextInput,
   View,
@@ -876,6 +877,177 @@ test.each([
   tree = null;
   expect(listeners.size).toBe(0);
 });
+
+test.each(['ios', 'android'])(
+  'finance inputs avoid the keyboard and scroll into view on %s',
+  async platform => {
+    jest.replaceProperty(Platform, 'OS', platform);
+    const listeners = new Map();
+    jest.spyOn(Keyboard, 'isVisible').mockReturnValue(false);
+    jest
+      .spyOn(Keyboard, 'addListener')
+      .mockImplementation((name, callback) => {
+        if (!listeners.has(name)) listeners.set(name, new Set());
+        const bucket = listeners.get(name);
+        bucket.add(callback);
+        return {
+          remove: () => {
+            bucket.delete(callback);
+            if (!bucket.size) listeners.delete(name);
+          },
+        };
+      });
+    const emitKeyboard = async (name, payload) => {
+      const callbacks = [...(listeners.get(name) || [])];
+      await act(async () => {
+        callbacks.forEach(callback => callback(payload));
+      });
+    };
+    const frames = [];
+    jest
+      .spyOn(global, 'requestAnimationFrame')
+      .mockImplementation(callback => {
+        frames.push(callback);
+        return frames.length;
+      });
+    jest.spyOn(global, 'cancelAnimationFrame').mockImplementation(() => {});
+    const flushFrames = async () => {
+      await act(async () => {
+        while (frames.length) {
+          const cb = frames.shift();
+          cb();
+        }
+      });
+    };
+
+    const AppNavigator = require('../src/AppNavigator').default;
+    const IconButton = require('../src/components/IconButton').default;
+    const FormDialog = require('../src/components/FormDialog').default;
+    const KeyboardAwareScrollView =
+      require('../src/components/KeyboardAwareScrollView').default;
+    await render(
+      <AppNavigator
+        apis={{
+          capabilities: async () => ({ features: ['personal-finance'] }),
+          finance: {
+            getCategories: async () => categories,
+            getDashboard: async () => dashboard,
+            addExpense: jest.fn(),
+            updateExpense: jest.fn(),
+            saveBudget: jest.fn(),
+          },
+        }}
+      />,
+      'zh',
+      'light',
+    );
+    await act(async () =>
+      tree.root
+        .findAllByType(ToolboxFeatureRow)
+        .find(row => row.props.title === i18n.t('financeFeatureName'))
+        .props.onPress(),
+    );
+
+    const avoidanceViews = tree.root.findAllByType(KeyboardAvoidingView);
+    expect(avoidanceViews).toHaveLength(1);
+    const avoidance = avoidanceViews[0];
+    expect(avoidance.props.enabled).toBe(true);
+    expect(avoidance.props.behavior).toBe('padding');
+    expect(
+      avoidance.findByType(SafeAreaView).findAllByType(TextInput).length,
+    ).toBeGreaterThanOrEqual(3);
+
+    const container = () => avoidance.findAllByType(View)[0];
+    const padding = () =>
+      StyleSheet.flatten(container().props.style).paddingBottom;
+    const layout = async height =>
+      act(async () =>
+        container().props.onLayout({
+          persist: () => {},
+          nativeEvent: { layout: { x: 0, y: 0, width: 390, height } },
+        }),
+      );
+    const showEvent =
+      platform === 'ios' ? 'keyboardWillShow' : 'keyboardDidShow';
+    const hideEvent =
+      platform === 'ios' ? 'keyboardWillHide' : 'keyboardDidHide';
+    const show = async screenY =>
+      emitKeyboard(showEvent, {
+        duration: 0,
+        endCoordinates: {
+          screenX: 0,
+          screenY,
+          width: 390,
+          height: 844 - screenY,
+        },
+      });
+
+    await layout(844);
+    await show(500);
+    expect(padding()).toBe(344);
+    if (platform === 'android') {
+      await layout(500);
+      expect(padding()).toBe(0);
+    }
+
+    // Focus the multiline note input currently covered by the keyboard (bottom 620 > 500).
+    const scrollInstance = tree.root
+      .findByType(KeyboardAwareScrollView)
+      .findByType(ScrollView).instance;
+    const scrollTo = jest.fn();
+    scrollInstance.scrollTo = scrollTo;
+    scrollInstance.measureInWindow = cb => cb(0, 107, 390, 393);
+
+    const noteInput = tree.root
+      .findAllByType(TextInput)
+      .find(input => input.props.multiline);
+    const amountInput = tree.root
+      .findAllByType(TextInput)
+      .find(
+        input =>
+          input.props.keyboardType === 'decimal-pad' && !input.props.value,
+      );
+    noteInput.instance.measureInWindow = cb => cb(16, 540, 358, 80);
+    amountInput.instance.measureInWindow = cb => cb(16, 490, 358, 40);
+
+    await act(async () => noteInput.props.onFocus());
+    await flushFrames();
+    expect(scrollTo).toHaveBeenCalledWith({ y: 144, animated: true });
+
+    // Moving focus to another input while the keyboard stays open scrolls it above the keyboard too.
+    scrollTo.mockClear();
+    await act(async () => amountInput.props.onFocus());
+    await flushFrames();
+    expect(scrollTo).toHaveBeenCalledWith({ y: 198, animated: true });
+
+    // Edit expense dialog also enables padding avoidance on both iOS and Android.
+    const expense = tree.root.findAll(
+      node =>
+        node.props.accessibilityLabel?.startsWith?.(
+          i18n.t('editExpenseTitle'),
+        ) && node.props.onPress,
+    )[0];
+    await act(async () => expense.props.onPress());
+    const dialog = tree.root.findByType(FormDialog);
+    expect(dialog.findByType(KeyboardAvoidingView).props.behavior).toBe(
+      'padding',
+    );
+    expect(dialog.findByType(KeyboardAwareScrollView)).toBeDefined();
+
+    await emitKeyboard(hideEvent);
+    await layout(844);
+    await act(async () =>
+      tree.root
+        .findAllByType(IconButton)
+        .find(button => button.props.label === i18n.t('back'))
+        .props.onPress(),
+    );
+    expect(padding()).toBe(0);
+    await act(async () => tree.unmount());
+    tree = null;
+    expect(listeners.size).toBe(0);
+  },
+);
 
 test('navigation honors native capabilities and returns from investment settings', async () => {
   const AppNavigator = require('../src/AppNavigator').default;

@@ -41,6 +41,16 @@ const titles = {
   investmentManagement: 'investmentManagementTitle',
   investmentTarget: 'investmentTargetDetail',
 };
+const KEYBOARD_AVOIDING_SCREENS = new Set([
+  'finance',
+  'categories',
+  'profile',
+  'settings',
+  'dataManagement',
+  'investmentManagement',
+  'investmentTarget',
+  'mogoAgent',
+]);
 // Missing native linkage is shown as a retryable error, never silently replaced with HTTP or demo data.
 const nativeApis = createNativeApis(TurboModuleRegistry.get('NativeMoGo'));
 export default function AppNavigator({ apis = nativeApis, marketClient }) {
@@ -163,7 +173,7 @@ export default function AppNavigator({ apis = nativeApis, marketClient }) {
       {/* Keep keyboard coordinates relative to the screen, including header and safe areas. */}
       <KeyboardAvoidingView
         style={styles.root}
-        enabled={screen === 'mogoAgent'}
+        enabled={KEYBOARD_AVOIDING_SCREENS.has(screen)}
         behavior="padding"
       >
         <SafeAreaView
