@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import {
   BackHandler,
+  Keyboard,
   KeyboardAvoidingView,
   StatusBar,
   StyleSheet,
@@ -67,14 +68,12 @@ export default function AppNavigator({ apis = nativeApis, marketClient }) {
   useEffect(() => {
     initialize();
   }, [initialize]);
-  const back = useCallback(
-    () =>
-      setStack(current =>
-        current.length > 1 ? current.slice(0, -1) : current,
-      ),
-    [],
-  );
+  const back = useCallback(() => {
+    Keyboard.dismiss();
+    setStack(current => (current.length > 1 ? current.slice(0, -1) : current));
+  }, []);
   const navigate = (name, id) => {
+    Keyboard.dismiss();
     if (name === 'investmentTarget') setInvestmentTargetId(id);
     setStack(current => [...current, name]);
   };
@@ -161,11 +160,7 @@ export default function AppNavigator({ apis = nativeApis, marketClient }) {
       marketClient={marketClient}
     >
       {/* Keep keyboard coordinates relative to the screen, including header and safe areas. */}
-      <KeyboardAvoidingView
-        style={styles.root}
-        enabled={screen === 'mogoAgent'}
-        behavior="padding"
-      >
+      <KeyboardAvoidingView style={styles.root} behavior="padding">
         <SafeAreaView
           style={[
             styles.root,

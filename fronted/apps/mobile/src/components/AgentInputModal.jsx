@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import {
   ActivityIndicator,
+  KeyboardAvoidingView,
   Modal,
   Pressable,
   StyleSheet,
@@ -8,6 +9,7 @@ import {
   View,
 } from 'react-native';
 import { useTranslation } from 'react-i18next';
+import KeyboardAwareScrollView from './KeyboardAwareScrollView';
 import { Label } from './Primitives';
 import { usePreferences } from '../platform/PreferencesProvider';
 
@@ -32,79 +34,86 @@ export function AgentInputModal({ request, submitting, onSubmit }) {
       animationType="fade"
       onRequestClose={() => {}}
     >
-      <View style={styles.backdrop}>
-        <View style={[styles.dialog, { backgroundColor: colors.surface, borderColor: colors.line }]}>
-          <Label accessibilityRole="header" style={styles.question}>
-            {request?.question || ''}
-          </Label>
-          <View style={styles.options}>
-            {(request?.options || []).map(option => (
-              <Pressable
-                key={option.id}
-                accessibilityRole="radio"
-                accessibilityState={{ checked: selectedOptionId === option.id }}
-                disabled={submitting}
-                onPress={() => {
-                  setSelectedOptionId(option.id);
-                  setCustomInput('');
-                }}
-                style={({ pressed }) => [
-                  styles.option,
-                  { borderColor: selectedOptionId === option.id ? colors.text : colors.line },
-                  { opacity: pressed ? 0.7 : 1 },
-                ]}
-              >
-                <View
-                  style={[
-                    styles.radio,
-                    { borderColor: colors.text },
-                    selectedOptionId === option.id && { backgroundColor: colors.text },
+      <KeyboardAvoidingView behavior="padding" style={styles.backdrop}>
+        <View
+          style={[
+            styles.dialog,
+            { backgroundColor: colors.surface, borderColor: colors.line },
+          ]}
+        >
+          <KeyboardAwareScrollView contentContainerStyle={styles.content}>
+            <Label accessibilityRole="header" style={styles.question}>
+              {request?.question || ''}
+            </Label>
+            <View style={styles.options}>
+              {(request?.options || []).map(option => (
+                <Pressable
+                  key={option.id}
+                  accessibilityRole="radio"
+                  accessibilityState={{ checked: selectedOptionId === option.id }}
+                  disabled={submitting}
+                  onPress={() => {
+                    setSelectedOptionId(option.id);
+                    setCustomInput('');
+                  }}
+                  style={({ pressed }) => [
+                    styles.option,
+                    { borderColor: selectedOptionId === option.id ? colors.text : colors.line },
+                    { opacity: pressed ? 0.7 : 1 },
                   ]}
-                />
-                <Label style={styles.optionLabel}>{option.label}</Label>
-              </Pressable>
-            ))}
-          </View>
-          {request?.allowCustomInput && (
-            <TextInput
-              accessibilityLabel={t('mogoAgentCustomInputPlaceholder')}
-              placeholder={t('mogoAgentCustomInputPlaceholder')}
-              placeholderTextColor={colors.muted}
-              value={customInput}
-              editable={!submitting}
-              onChangeText={value => {
-                setCustomInput(value);
-                if (value) setSelectedOptionId('');
-              }}
-              style={[
-                styles.customInput,
-                { color: colors.text, borderColor: colors.line, backgroundColor: colors.background },
-              ]}
-            />
-          )}
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel={t('mogoAgentInputSubmit')}
-            disabled={!canSubmit}
-            onPress={() => onSubmit({
-              requestId: request.id,
-              selectedOptionId: selectedOptionId || null,
-              customInput: selectedOptionId ? null : customValue,
-            })}
-            style={({ pressed }) => [
-              styles.submit,
-              { backgroundColor: colors.text },
-              { opacity: !canSubmit ? 0.3 : pressed ? 0.7 : 1 },
-            ]}
-          >
-            {submitting ? (
-              <ActivityIndicator size="small" color={colors.background} />
-            ) : (
-              <Label style={{ color: colors.background }}>{t('mogoAgentInputSubmit')}</Label>
+                >
+                  <View
+                    style={[
+                      styles.radio,
+                      { borderColor: colors.text },
+                      selectedOptionId === option.id && { backgroundColor: colors.text },
+                    ]}
+                  />
+                  <Label style={styles.optionLabel}>{option.label}</Label>
+                </Pressable>
+              ))}
+            </View>
+            {request?.allowCustomInput && (
+              <TextInput
+                accessibilityLabel={t('mogoAgentCustomInputPlaceholder')}
+                placeholder={t('mogoAgentCustomInputPlaceholder')}
+                placeholderTextColor={colors.muted}
+                value={customInput}
+                editable={!submitting}
+                onChangeText={value => {
+                  setCustomInput(value);
+                  if (value) setSelectedOptionId('');
+                }}
+                style={[
+                  styles.customInput,
+                  { color: colors.text, borderColor: colors.line, backgroundColor: colors.background },
+                ]}
+              />
             )}
-          </Pressable>
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel={t('mogoAgentInputSubmit')}
+              disabled={!canSubmit}
+              onPress={() => onSubmit({
+                requestId: request.id,
+                selectedOptionId: selectedOptionId || null,
+                customInput: selectedOptionId ? null : customValue,
+              })}
+              style={({ pressed }) => [
+                styles.submit,
+                { backgroundColor: colors.text },
+                { opacity: !canSubmit ? 0.3 : pressed ? 0.7 : 1 },
+              ]}
+            >
+              {submitting ? (
+                <ActivityIndicator size="small" color={colors.background} />
+              ) : (
+                <Label style={{ color: colors.background }}>{t('mogoAgentInputSubmit')}</Label>
+              )}
+            </Pressable>
+          </KeyboardAwareScrollView>
         </View>
-      </View>
+      </KeyboardAvoidingView>
     </Modal>
   );
 }
@@ -120,9 +129,10 @@ const styles = StyleSheet.create({
   dialog: {
     width: '100%',
     maxWidth: 420,
+    maxHeight: '90%',
     borderWidth: 1,
-    padding: 18,
   },
+  content: { padding: 18 },
   question: { fontSize: 16, lineHeight: 23, fontWeight: '600' },
   options: { marginTop: 14, gap: 8 },
   option: {

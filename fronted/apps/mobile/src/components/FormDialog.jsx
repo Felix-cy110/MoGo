@@ -5,11 +5,11 @@ import {
   KeyboardAvoidingView,
   Modal,
   Platform,
-  ScrollView,
   StyleSheet,
   View,
 } from 'react-native';
 import { usePreferences } from '../platform/PreferencesProvider';
+import KeyboardAwareScrollView from './KeyboardAwareScrollView';
 import { Label } from './Primitives';
 
 export default function FormDialog({
@@ -52,10 +52,7 @@ export default function FormDialog({
         if (node) AccessibilityInfo.setAccessibilityFocus(node);
       }}
     >
-      <KeyboardAvoidingView
-        behavior={Platform.OS === 'ios' ? 'padding' : undefined}
-        style={styles.backdrop}
-      >
+      <KeyboardAvoidingView behavior="padding" style={styles.backdrop}>
         <View
           accessibilityViewIsModal
           onAccessibilityEscape={onClose}
@@ -64,10 +61,7 @@ export default function FormDialog({
             { backgroundColor: colors.surface, borderColor: colors.line },
           ]}
         >
-          <ScrollView
-            keyboardShouldPersistTaps="handled"
-            contentContainerStyle={styles.content}
-          >
+          <KeyboardAwareScrollView contentContainerStyle={styles.content}>
             <Label
               ref={heading}
               accessible
@@ -77,7 +71,7 @@ export default function FormDialog({
               {title}
             </Label>
             {children}
-          </ScrollView>
+          </KeyboardAwareScrollView>
         </View>
       </KeyboardAvoidingView>
     </Modal>
