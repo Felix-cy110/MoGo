@@ -821,6 +821,7 @@ test.each([
   jest.replaceProperty(Platform, 'OS', platform);
   const listeners = new Map();
   jest.spyOn(Keyboard, 'isVisible').mockReturnValue(false);
+  const dismissSpy = jest.spyOn(Keyboard, 'dismiss').mockImplementation(() => {});
   jest.spyOn(Keyboard, 'addListener').mockImplementation((name, callback) => {
     listeners.set(name, callback);
     return { remove: () => listeners.delete(name) };
@@ -872,6 +873,8 @@ test.each([
   expect(padding()).toBe(334);
   await act(async () => tree.root.findAllByType(IconButton)
     .find(button => button.props.label === i18n.t('back')).props.onPress());
+  expect(dismissSpy).toHaveBeenCalled();
+  await act(async () => listeners.get(hideEvent)());
   expect(padding()).toBe(0);
   await act(async () => tree.unmount());
   tree = null;
@@ -884,6 +887,9 @@ test.each(['ios', 'android'])(
     jest.replaceProperty(Platform, 'OS', platform);
     const listeners = new Map();
     jest.spyOn(Keyboard, 'isVisible').mockReturnValue(false);
+    const dismissSpy = jest
+      .spyOn(Keyboard, 'dismiss')
+      .mockImplementation(() => {});
     jest
       .spyOn(Keyboard, 'addListener')
       .mockImplementation((name, callback) => {
@@ -951,7 +957,7 @@ test.each(['ios', 'android'])(
     const avoidanceViews = tree.root.findAllByType(KeyboardAvoidingView);
     expect(avoidanceViews).toHaveLength(1);
     const avoidance = avoidanceViews[0];
-    expect(avoidance.props.enabled).toBe(true);
+    expect(avoidance.props.enabled).not.toBe(false);
     expect(avoidance.props.behavior).toBe('padding');
     expect(
       avoidance.findByType(SafeAreaView).findAllByType(TextInput).length,
@@ -1042,12 +1048,115 @@ test.each(['ios', 'android'])(
         .find(button => button.props.label === i18n.t('back'))
         .props.onPress(),
     );
+    expect(dismissSpy).toHaveBeenCalled();
     expect(padding()).toBe(0);
     await act(async () => tree.unmount());
     tree = null;
     expect(listeners.size).toBe(0);
   },
 );
+
+test('KeyboardAwareScrollView scrolls raw TextInput, ignores modal inputs, and AgentInputModal avoids keyboard', async () => {
+  jest.replaceProperty(Platform, 'OS', 'ios');
+  const listeners = new Map();
+  jest.spyOn(Keyboard, 'addListener').mockImplementation((name, callback) => {
+    if (!listeners.has(name)) listeners.set(name, new Set());
+    const bucket = listeners.get(name);
+    bucket.add(callback);
+    return {
+      remove: () => {
+        bucket.delete(callback);
+        if (!bucket.size) listeners.delete(name);
+      },
+    };
+  });
+  const frames = [];
+  jest.spyOn(global, 'requestAnimationFrame').mockImplementation(callback => {
+    frames.push(callback);
+    return frames.length;
+  });
+  jest.spyOn(global, 'cancelAnimationFrame').mockImplementation(() => {});
+  const flushFrames = async () => {
+    await act(async () => {
+      while (frames.length) frames.shift()();
+    });
+  };
+  const emitKeyboard = async (name, payload) => {
+    const callbacks = [...(listeners.get(name) || [])];
+    await act(async () => {
+      callbacks.forEach(callback => callback(payload));
+    });
+  };
+
+  const KeyboardAwareScrollView =
+    require('../src/components/KeyboardAwareScrollView').default;
+  const { AgentInputModal } = require('../src/components/AgentInputModal');
+
+  await render(
+    <KeyboardAwareScrollView>
+      <TextInput accessibilityLabel="raw-input" />
+    </KeyboardAwareScrollView>,
+  );
+
+  const scrollInstance = tree.root.findByType(ScrollView).instance;
+  const rawInput = tree.root.findByType(TextInput).instance;
+  const scrollTo = jest.fn();
+  const innerView = {};
+  scrollInstance.scrollTo = scrollTo;
+  scrollInstance.measureInWindow = cb => cb(0, 100, 390, 400);
+  scrollInstance.getInnerViewRef = () => innerView;
+  rawInput.measureInWindow = cb => cb(16, 520, 358, 44);
+  rawInput.measureLayout = jest.fn((target, onSuccess) => {
+    expect(target).toBe(innerView);
+    onSuccess();
+  });
+
+  const focusedSpy = jest
+    .spyOn(TextInput.State, 'currentlyFocusedInput')
+    .mockReturnValue(rawInput);
+
+  await emitKeyboard('keyboardWillShow', {
+    endCoordinates: { screenX: 0, screenY: 500, width: 390, height: 344 },
+  });
+  await flushFrames();
+  expect(rawInput.measureLayout).toHaveBeenCalled();
+  expect(scrollTo).toHaveBeenCalledWith({ y: 88, animated: true });
+
+  // Input belonging to a separate Modal window must not scroll the background ScrollView.
+  scrollTo.mockClear();
+  const modalInput = {
+    measureInWindow: cb => cb(16, 560, 358, 44),
+    measureLayout: jest.fn((_target, _onSuccess, onFail) => onFail()),
+  };
+  focusedSpy.mockReturnValue(modalInput);
+  await emitKeyboard('keyboardWillShow', {
+    endCoordinates: { screenX: 0, screenY: 500, width: 390, height: 344 },
+  });
+  await flushFrames();
+  expect(modalInput.measureLayout).toHaveBeenCalled();
+  expect(scrollTo).not.toHaveBeenCalled();
+
+  await act(async () => tree.unmount());
+  tree = null;
+  expect(listeners.size).toBe(0);
+
+  await render(
+    <AgentInputModal
+      request={{
+        id: 'req-1',
+        question: '确认选项',
+        options: [],
+        allowCustomInput: true,
+      }}
+      submitting={false}
+      onSubmit={jest.fn()}
+    />,
+  );
+  expect(tree.root.findByType(KeyboardAvoidingView).props.behavior).toBe(
+    'padding',
+  );
+  expect(tree.root.findByType(KeyboardAwareScrollView)).toBeDefined();
+});
 
 test('navigation honors native capabilities and returns from investment settings', async () => {
   const AppNavigator = require('../src/AppNavigator').default;

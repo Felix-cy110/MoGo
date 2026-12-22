@@ -108,3 +108,4 @@
 - Android/iOS 在后台串行队列调用 C++；JS/UI 线程不得同步执行 SQLite 或资料文件 IO。
 - 原生适配保持与共享 Hook 一致的服务契约；手机不得回退到 HTTP、WebView 或示例数据。
 - 涉及原生修改必须检查 Codegen、C++ 核心和 RN 测试；未安装 SDK 时明确区分 JS 打包通过与原生编译/真机验证未完成。
+- 键盘避让全局统一配置：由 `AppNavigator` 根级 `KeyboardAvoidingView`（`behavior="padding"`）负责全局避让并在路由切换时调用 `Keyboard.dismiss()`，由 `Page` / `KeyboardAwareScrollView` 自动滚动聚焦的 `TextInput`（含原始 `TextInput`），含输入框的 `Modal` 必须复用 `FormDialog` 或同样使用 `KeyboardAvoidingView behavior="padding"` + `KeyboardAwareScrollView`；禁止按页面维护白名单或在 `Page` 内嵌套 `KeyboardAvoidingView`。

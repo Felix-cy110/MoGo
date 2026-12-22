@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import {
   BackHandler,
+  Keyboard,
   KeyboardAvoidingView,
   StatusBar,
   StyleSheet,
@@ -41,16 +42,6 @@ const titles = {
   investmentManagement: 'investmentManagementTitle',
   investmentTarget: 'investmentTargetDetail',
 };
-const KEYBOARD_AVOIDING_SCREENS = new Set([
-  'finance',
-  'categories',
-  'profile',
-  'settings',
-  'dataManagement',
-  'investmentManagement',
-  'investmentTarget',
-  'mogoAgent',
-]);
 // Missing native linkage is shown as a retryable error, never silently replaced with HTTP or demo data.
 const nativeApis = createNativeApis(TurboModuleRegistry.get('NativeMoGo'));
 export default function AppNavigator({ apis = nativeApis, marketClient }) {
@@ -77,14 +68,12 @@ export default function AppNavigator({ apis = nativeApis, marketClient }) {
   useEffect(() => {
     initialize();
   }, [initialize]);
-  const back = useCallback(
-    () =>
-      setStack(current =>
-        current.length > 1 ? current.slice(0, -1) : current,
-      ),
-    [],
-  );
+  const back = useCallback(() => {
+    Keyboard.dismiss();
+    setStack(current => (current.length > 1 ? current.slice(0, -1) : current));
+  }, []);
   const navigate = (name, id) => {
+    Keyboard.dismiss();
     if (name === 'investmentTarget') setInvestmentTargetId(id);
     setStack(current => [...current, name]);
   };
@@ -171,11 +160,7 @@ export default function AppNavigator({ apis = nativeApis, marketClient }) {
       marketClient={marketClient}
     >
       {/* Keep keyboard coordinates relative to the screen, including header and safe areas. */}
-      <KeyboardAvoidingView
-        style={styles.root}
-        enabled={KEYBOARD_AVOIDING_SCREENS.has(screen)}
-        behavior="padding"
-      >
+      <KeyboardAvoidingView style={styles.root} behavior="padding">
         <SafeAreaView
           style={[
             styles.root,

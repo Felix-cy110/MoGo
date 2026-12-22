@@ -5,7 +5,7 @@ import React, {
   useMemo,
   useRef,
 } from 'react';
-import { Keyboard, Platform, ScrollView } from 'react-native';
+import { Keyboard, Platform, ScrollView, TextInput } from 'react-native';
 
 const BOTTOM_MARGIN = 24;
 const TOP_MARGIN = 12;
@@ -16,6 +16,7 @@ export default function KeyboardAwareScrollView({
   children,
   onScroll,
   onLayout,
+  onTouchEndCapture,
   contentContainerStyle,
   style,
   ...props
@@ -26,41 +27,64 @@ export default function KeyboardAwareScrollView({
   const keyboardTopRef = useRef(null);
   const frameRef = useRef(null);
 
+  const getFocusedTarget = useCallback(
+    () =>
+      focusedNodeRef.current || TextInput.State?.currentlyFocusedInput?.() || null,
+    [],
+  );
+
   const scrollToFocused = useCallback(() => {
     frameRef.current = null;
     const scrollNode = scrollRef.current;
-    const inputNode = focusedNodeRef.current;
+    const explicitNode = focusedNodeRef.current;
+    const inputNode =
+      explicitNode || TextInput.State?.currentlyFocusedInput?.() || null;
     if (!scrollNode?.measureInWindow || !inputNode?.measureInWindow) return;
 
-    scrollNode.measureInWindow((_sx, scrollY, _sw, scrollHeight) => {
-      if (focusedNodeRef.current !== inputNode || scrollHeight <= 0) return;
-      inputNode.measureInWindow((_ix, inputY, _iw, inputHeight) => {
-        if (focusedNodeRef.current !== inputNode) return;
-        const viewportBottom = scrollY + scrollHeight;
-        const visibleBottom =
-          keyboardTopRef.current != null
-            ? Math.min(viewportBottom, keyboardTopRef.current)
-            : viewportBottom;
-        const inputBottom = inputY + inputHeight + BOTTOM_MARGIN;
+    const measureAndScroll = () => {
+      scrollNode.measureInWindow((_sx, scrollY, _sw, scrollHeight) => {
+        if (getFocusedTarget() !== inputNode || scrollHeight <= 0) return;
+        inputNode.measureInWindow((_ix, inputY, _iw, inputHeight) => {
+          if (getFocusedTarget() !== inputNode) return;
+          const viewportBottom = scrollY + scrollHeight;
+          const visibleBottom =
+            keyboardTopRef.current != null
+              ? Math.min(viewportBottom, keyboardTopRef.current)
+              : viewportBottom;
+          const inputBottom = inputY + inputHeight + BOTTOM_MARGIN;
 
-        if (inputBottom > visibleBottom) {
-          const nextY = Math.max(
-            0,
-            scrollOffsetRef.current + (inputBottom - visibleBottom),
-          );
-          scrollOffsetRef.current = nextY;
-          scrollRef.current?.scrollTo?.({ y: nextY, animated: true });
-        } else if (inputY < scrollY + TOP_MARGIN) {
-          const nextY = Math.max(
-            0,
-            scrollOffsetRef.current - (scrollY + TOP_MARGIN - inputY),
-          );
-          scrollOffsetRef.current = nextY;
-          scrollRef.current?.scrollTo?.({ y: nextY, animated: true });
-        }
+          if (inputBottom > visibleBottom) {
+            const nextY = Math.max(
+              0,
+              scrollOffsetRef.current + (inputBottom - visibleBottom),
+            );
+            scrollOffsetRef.current = nextY;
+            scrollRef.current?.scrollTo?.({ y: nextY, animated: true });
+          } else if (inputY < scrollY + TOP_MARGIN) {
+            const nextY = Math.max(
+              0,
+              scrollOffsetRef.current - (scrollY + TOP_MARGIN - inputY),
+            );
+            scrollOffsetRef.current = nextY;
+            scrollRef.current?.scrollTo?.({ y: nextY, animated: true });
+          }
+        });
       });
-    });
-  }, []);
+    };
+
+    if (explicitNode) {
+      measureAndScroll();
+      return;
+    }
+
+    // Avoid scrolling a background Page when focus lives inside an open Modal.
+    const innerView = scrollNode.getInnerViewRef?.();
+    if (innerView && typeof inputNode.measureLayout === 'function') {
+      inputNode.measureLayout(innerView, measureAndScroll, () => {});
+      return;
+    }
+    measureAndScroll();
+  }, [getFocusedTarget]);
 
   const scheduleScrollToFocused = useCallback(() => {
     if (frameRef.current != null) cancelAnimationFrame(frameRef.current);
@@ -71,7 +95,7 @@ export default function KeyboardAwareScrollView({
     const handleShow = event => {
       const screenY = event?.endCoordinates?.screenY;
       if (typeof screenY === 'number') keyboardTopRef.current = screenY;
-      if (focusedNodeRef.current) scheduleScrollToFocused();
+      if (getFocusedTarget()) scheduleScrollToFocused();
     };
     const handleHide = () => {
       keyboardTopRef.current = null;
@@ -93,7 +117,7 @@ export default function KeyboardAwareScrollView({
       }
       subscriptions.forEach(subscription => subscription.remove());
     };
-  }, [scheduleScrollToFocused]);
+  }, [getFocusedTarget, scheduleScrollToFocused]);
 
   const focusInput = useCallback(
     node => {
@@ -123,12 +147,22 @@ export default function KeyboardAwareScrollView({
 
   const handleLayout = useCallback(
     event => {
-      if (focusedNodeRef.current && keyboardTopRef.current != null) {
+      if (getFocusedTarget() && keyboardTopRef.current != null) {
         scheduleScrollToFocused();
       }
       onLayout?.(event);
     },
-    [onLayout, scheduleScrollToFocused],
+    [getFocusedTarget, onLayout, scheduleScrollToFocused],
+  );
+
+  const handleTouchEndCapture = useCallback(
+    event => {
+      if (keyboardTopRef.current != null) {
+        scheduleScrollToFocused();
+      }
+      onTouchEndCapture?.(event);
+    },
+    [onTouchEndCapture, scheduleScrollToFocused],
   );
 
   return (
@@ -143,6 +177,7 @@ export default function KeyboardAwareScrollView({
         contentContainerStyle={contentContainerStyle}
         onScroll={handleScroll}
         onLayout={handleLayout}
+        onTouchEndCapture={handleTouchEndCapture}
       >
         {children}
       </ScrollView>
