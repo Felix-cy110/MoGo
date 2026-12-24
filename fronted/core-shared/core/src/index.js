@@ -7,13 +7,29 @@ export class ApiError extends Error {
   }
 }
 
+export const CLOUD_SERVER_STORAGE_KEY = 'mogo.cloud-server';
+
 export const settingsMessages = Object.freeze({
   zh: Object.freeze({
     settings: '设置',
-    settingsDescription: '调整语言、界面外观和本地数据',
+    settingsDescription: '调整语言、界面外观、云服务器和本地数据',
     appearance: '界面外观',
     settingsBack: '返回上一页',
     backToSettings: '返回设置',
+    cloudServer: '云服务器',
+    cloudServerNotConfigured: '未配置',
+    cloudServerDialogTitle: '配置云服务器',
+    cloudServerIp: 'IP 地址',
+    cloudServerPort: '端口',
+    cloudServerSave: '保存',
+    cloudServerClear: '清除配置',
+    cloudServerSaved: '云服务器配置已保存',
+    cloudServerCleared: '云服务器配置已清除',
+    cloudServerSaveFailed: '云服务器配置保存失败，请重试',
+    cloudServerIpRequired: '请输入云服务器 IP 地址',
+    cloudServerIpInvalid: '请输入有效的 IPv4 或 IPv6 地址',
+    cloudServerPortRequired: '请输入云服务器端口',
+    cloudServerPortInvalid: '端口必须是 1 到 65535 之间的整数',
     dataManagement: '数据管理',
     dataBackupDescription: '导出文件包含 SQLite 和个人资料 JSON。',
     exportData: '导出数据',
@@ -47,10 +63,24 @@ export const settingsMessages = Object.freeze({
   }),
   en: Object.freeze({
     settings: 'Settings',
-    settingsDescription: 'Choose the language, appearance, and local data options',
+    settingsDescription: 'Choose the language, appearance, cloud server, and local data options',
     appearance: 'Appearance',
     settingsBack: 'Back',
     backToSettings: 'Back to settings',
+    cloudServer: 'Cloud server',
+    cloudServerNotConfigured: 'Not configured',
+    cloudServerDialogTitle: 'Configure cloud server',
+    cloudServerIp: 'IP address',
+    cloudServerPort: 'Port',
+    cloudServerSave: 'Save',
+    cloudServerClear: 'Clear',
+    cloudServerSaved: 'Cloud server saved',
+    cloudServerCleared: 'Cloud server cleared',
+    cloudServerSaveFailed: 'Could not save cloud server settings. Please retry.',
+    cloudServerIpRequired: 'Enter the cloud server IP address',
+    cloudServerIpInvalid: 'Enter a valid IPv4 or IPv6 address',
+    cloudServerPortRequired: 'Enter the cloud server port',
+    cloudServerPortInvalid: 'Port must be an integer between 1 and 65535',
     dataManagement: 'Data management',
     dataBackupDescription: 'The export contains SQLite and profile JSON data.',
     exportData: 'Export data',
@@ -203,4 +233,118 @@ export const resolveColorThemePreference = ({
     shouldPersistOverride: false,
     shouldClearOverride: true
   };
+};
+
+const isValidIpv4 = value => {
+  const parts = value.split('.');
+  if (parts.length !== 4) return false;
+  return parts.every(part => /^(?:0|[1-9]\d{0,2})$/.test(part) && Number(part) <= 255);
+};
+
+const isValidIpv6Group = group => /^[0-9a-fA-F]{1,4}$/.test(group);
+
+const isValidIpv6 = value => {
+  if (!value || !value.includes(':') || value.includes(':::')) return false;
+  const halves = value.split('::');
+  if (halves.length > 2) return false;
+
+  const parseSide = (side, allowIpv4Tail) => {
+    if (!side) return { count: 0, valid: true };
+    const segments = side.split(':');
+    if (allowIpv4Tail && segments[segments.length - 1].includes('.')) {
+      const tail = segments.pop();
+      if (!isValidIpv4(tail)) return { count: 0, valid: false };
+      if (!segments.every(isValidIpv6Group)) return { count: 0, valid: false };
+      return { count: segments.length + 2, valid: true };
+    }
+    if (!segments.every(isValidIpv6Group)) return { count: 0, valid: false };
+    return { count: segments.length, valid: true };
+  };
+
+  if (halves.length === 1) {
+    const parsed = parseSide(halves[0], true);
+    return parsed.valid && parsed.count === 8;
+  }
+
+  const left = parseSide(halves[0], false);
+  const right = parseSide(halves[1], true);
+  return left.valid && right.valid && left.count + right.count < 8;
+};
+
+const normalizeCloudServerIp = value => {
+  if (typeof value !== 'string') return { ip: '', bracketed: false };
+  const trimmed = value.trim();
+  if (trimmed.startsWith('[') && trimmed.endsWith(']')) {
+    return { ip: trimmed.slice(1, -1), bracketed: true };
+  }
+  return { ip: trimmed, bracketed: false };
+};
+
+export const isValidCloudServerIp = value => {
+  const { ip, bracketed } = normalizeCloudServerIp(value);
+  if (!ip) return false;
+  if (bracketed) return isValidIpv6(ip);
+  return isValidIpv4(ip) || isValidIpv6(ip);
+};
+
+export const parseCloudServerPort = value => {
+  if (value == null) return null;
+  const trimmed = String(value).trim();
+  if (!/^\d+$/.test(trimmed)) return null;
+  const port = Number(trimmed);
+  if (!Number.isInteger(port) || port < 1 || port > 65535) return null;
+  return port;
+};
+
+export const validateCloudServerDraft = ({ ip = '', port = '' } = {}) => {
+  const { ip: normalizedIp, bracketed } = normalizeCloudServerIp(ip);
+  const trimmedPort = String(port ?? '').trim();
+
+  if (!normalizedIp && !trimmedPort) {
+    return { valid: true, cleared: true, value: null, errorKey: null };
+  }
+  if (!normalizedIp) {
+    return { valid: false, cleared: false, value: null, errorKey: 'cloudServerIpRequired' };
+  }
+  const ipValid = bracketed ? isValidIpv6(normalizedIp) : isValidCloudServerIp(normalizedIp);
+  if (!ipValid) {
+    return { valid: false, cleared: false, value: null, errorKey: 'cloudServerIpInvalid' };
+  }
+  if (!trimmedPort) {
+    return { valid: false, cleared: false, value: null, errorKey: 'cloudServerPortRequired' };
+  }
+  const parsedPort = parseCloudServerPort(trimmedPort);
+  if (parsedPort == null) {
+    return { valid: false, cleared: false, value: null, errorKey: 'cloudServerPortInvalid' };
+  }
+  return {
+    valid: true,
+    cleared: false,
+    value: { ip: normalizedIp, port: parsedPort },
+    errorKey: null,
+  };
+};
+
+export const parseStoredCloudServer = raw => {
+  if (raw == null || raw === '') return null;
+  let candidate = raw;
+  if (typeof raw === 'string') {
+    try {
+      candidate = JSON.parse(raw);
+    } catch {
+      return null;
+    }
+  }
+  if (!candidate || typeof candidate !== 'object') return null;
+  if (candidate.ip == null || candidate.port == null) return null;
+  const result = validateCloudServerDraft({
+    ip: String(candidate.ip),
+    port: String(candidate.port),
+  });
+  return result.valid && !result.cleared ? result.value : null;
+};
+
+export const formatCloudServerEndpoint = config => {
+  if (!config?.ip || !config?.port) return '';
+  return config.ip.includes(':') ? `[${config.ip}]:${config.port}` : `${config.ip}:${config.port}`;
 };

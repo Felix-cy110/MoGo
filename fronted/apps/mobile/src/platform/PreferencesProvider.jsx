@@ -9,11 +9,14 @@ import React, {
 import { Alert, Appearance, AppState } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import {
+  CLOUD_SERVER_STORAGE_KEY,
   COLOR_THEME,
   getNextColorThemeBoundary,
   getScheduledColorTheme,
   isColorThemeOverrideActive,
+  parseStoredCloudServer,
   resolveColorThemePreference,
+  validateCloudServerDraft,
 } from '@mogo/core-shared';
 import i18n from './i18n';
 
@@ -46,6 +49,7 @@ const PreferencesContext = createContext(null);
 export const usePreferences = () => useContext(PreferencesContext);
 export function PreferencesProvider({ children }) {
   const [theme, setTheme] = useState(() => getScheduledColorTheme());
+  const [cloudServer, setCloudServer] = useState(null);
   const [ready, setReady] = useState(false);
   const overrideUntilRef = useRef(null);
 
@@ -61,12 +65,15 @@ export function PreferencesProvider({ children }) {
       LANGUAGE_STORAGE_KEY,
       THEME_STORAGE_KEY,
       THEME_OVERRIDE_UNTIL_STORAGE_KEY,
+      CLOUD_SERVER_STORAGE_KEY,
     ])
       .then(async entries => {
         if (!active) return;
         const values = Object.fromEntries(entries);
         if (['zh', 'en'].includes(values[LANGUAGE_STORAGE_KEY]))
           await i18n.changeLanguage(values[LANGUAGE_STORAGE_KEY]);
+
+        setCloudServer(parseStoredCloudServer(values[CLOUD_SERVER_STORAGE_KEY]));
 
         const preference = resolveColorThemePreference({
           storedTheme: values[THEME_STORAGE_KEY],
@@ -177,10 +184,39 @@ export function PreferencesProvider({ children }) {
     }
   };
 
+  const saveCloudServer = useCallback(async nextConfig => {
+    if (nextConfig == null) {
+      await AsyncStorage.removeItem(CLOUD_SERVER_STORAGE_KEY);
+      setCloudServer(null);
+      return null;
+    }
+    const validation = validateCloudServerDraft(nextConfig);
+    if (!validation.valid) throw new Error(validation.errorKey);
+    if (validation.cleared) {
+      await AsyncStorage.removeItem(CLOUD_SERVER_STORAGE_KEY);
+      setCloudServer(null);
+      return null;
+    }
+    await AsyncStorage.setItem(
+      CLOUD_SERVER_STORAGE_KEY,
+      JSON.stringify(validation.value),
+    );
+    setCloudServer(validation.value);
+    return validation.value;
+  }, []);
+
   const mode = theme;
   return (
     <PreferencesContext.Provider
-      value={{ theme, mode, colors: palettes[mode], update, ready }}
+      value={{
+        theme,
+        mode,
+        colors: palettes[mode],
+        cloudServer,
+        saveCloudServer,
+        update,
+        ready,
+      }}
     >
       {children}
     </PreferencesContext.Provider>

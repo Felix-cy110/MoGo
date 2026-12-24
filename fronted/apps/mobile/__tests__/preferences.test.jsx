@@ -77,3 +77,25 @@ test('manual appearance expires at the next boundary and resume catches later bo
   await act(async () => appStateListener('active'));
   expect(preferences.mode).toBe('dark');
 });
+
+test('loads, saves, and clears cloud server configuration', async () => {
+  await AsyncStorage.setItem(
+    'mogo.cloud-server',
+    JSON.stringify({ ip: '192.168.1.10', port: 8080 }),
+  );
+  await renderPreferences();
+  expect(preferences.cloudServer).toEqual({ ip: '192.168.1.10', port: 8080 });
+
+  await act(async () =>
+    preferences.saveCloudServer({ ip: '2001:db8::1', port: '9090' }),
+  );
+  expect(preferences.cloudServer).toEqual({ ip: '2001:db8::1', port: 9090 });
+  expect(JSON.parse(await AsyncStorage.getItem('mogo.cloud-server'))).toEqual({
+    ip: '2001:db8::1',
+    port: 9090,
+  });
+
+  await act(async () => preferences.saveCloudServer(null));
+  expect(preferences.cloudServer).toBeNull();
+  expect(await AsyncStorage.getItem('mogo.cloud-server')).toBeNull();
+});

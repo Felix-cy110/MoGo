@@ -489,6 +489,91 @@ test('mobile settings keeps the API Key dialog open when saving fails', async ()
   expect(tree.root.findByType(TextInput).props.value).toBe('retry-key');
 });
 
+test.each(['zh', 'en'])(
+  'mobile settings validates, saves, clears, and handles cloud server failures in %s',
+  async language => {
+    await AsyncStorage.removeItem('mogo.cloud-server');
+    await render(<SettingsScreen />, language, 'light');
+
+    const findCloudRow = () =>
+      tree.root
+        .findAllByType(LinkRow)
+        .find(row => row.props.title === i18n.t('cloudServer'));
+    expect(findCloudRow().props.value).toBe(
+      i18n.t('cloudServerNotConfigured'),
+    );
+
+    await act(async () => findCloudRow().props.onPress());
+    const findInputs = () => tree.root.findAllByType(TextInput);
+    expect(findInputs()[0].props.placeholder).toBeUndefined();
+    expect(findInputs()[1].props.placeholder).toBeUndefined();
+    const findAction = key =>
+      tree.root
+        .findAllByType(Action)
+        .find(action => action.props.title === i18n.t(key));
+
+    // Reject invalid IP inline without saving.
+    await act(async () => findInputs()[0].props.onChangeText('999.1.1.1'));
+    await act(async () => findInputs()[1].props.onChangeText('8080'));
+    await act(async () => findAction('cloudServerSave').props.onPress());
+    expect(JSON.stringify(tree.toJSON())).toContain(
+      i18n.t('cloudServerIpInvalid'),
+    );
+    expect(await AsyncStorage.getItem('mogo.cloud-server')).toBeNull();
+
+    // Reject invalid port inline without saving.
+    await act(async () => findInputs()[0].props.onChangeText('192.168.1.20'));
+    await act(async () => findInputs()[1].props.onChangeText('70000'));
+    await act(async () => findAction('cloudServerSave').props.onPress());
+    expect(JSON.stringify(tree.toJSON())).toContain(
+      i18n.t('cloudServerPortInvalid'),
+    );
+    expect(await AsyncStorage.getItem('mogo.cloud-server')).toBeNull();
+
+    // Save valid IPv4 + port.
+    await act(async () => findInputs()[1].props.onChangeText('8080'));
+    await act(async () => findAction('cloudServerSave').props.onPress());
+    expect(Alert.alert).toHaveBeenLastCalledWith(
+      i18n.t('cloudServerSaved'),
+      '',
+      expect.any(Array),
+      { cancelable: false },
+    );
+    expect(findCloudRow().props.value).toBe('192.168.1.20:8080');
+    expect(JSON.parse(await AsyncStorage.getItem('mogo.cloud-server'))).toEqual(
+      { ip: '192.168.1.20', port: 8080 },
+    );
+
+    // Reopen prefilled and keep dialog open when storage fails.
+    await act(async () => findCloudRow().props.onPress());
+    expect(findInputs()[0].props.value).toBe('192.168.1.20');
+    expect(findInputs()[1].props.value).toBe('8080');
+    AsyncStorage.setItem.mockRejectedValueOnce(new Error('disk full'));
+    await act(async () => findInputs()[0].props.onChangeText('10.0.0.8'));
+    await act(async () => findAction('cloudServerSave').props.onPress());
+    expect(Alert.alert).toHaveBeenLastCalledWith(
+      i18n.t('cloudServerSaveFailed'),
+      '',
+      expect.any(Array),
+      { cancelable: false },
+    );
+    expect(findInputs()).toHaveLength(2);
+
+    // Clear configuration.
+    await act(async () => findAction('cloudServerClear').props.onPress());
+    expect(Alert.alert).toHaveBeenLastCalledWith(
+      i18n.t('cloudServerCleared'),
+      '',
+      expect.any(Array),
+      { cancelable: false },
+    );
+    expect(findCloudRow().props.value).toBe(
+      i18n.t('cloudServerNotConfigured'),
+    );
+    expect(await AsyncStorage.getItem('mogo.cloud-server')).toBeNull();
+  },
+);
+
 test('finance uses shared rules, sorts Other last and edits by pressing an expense', async () => {
   const api = {
     getCategories: async () => categories,
