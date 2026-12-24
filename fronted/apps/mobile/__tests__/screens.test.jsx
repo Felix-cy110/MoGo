@@ -505,6 +505,8 @@ test.each(['zh', 'en'])(
 
     await act(async () => findCloudRow().props.onPress());
     const findInputs = () => tree.root.findAllByType(TextInput);
+    expect(findInputs()[0].props.placeholder).toBeUndefined();
+    expect(findInputs()[1].props.placeholder).toBeUndefined();
     const findAction = key =>
       tree.root
         .findAllByType(Action)

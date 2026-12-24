@@ -195,7 +195,6 @@ export default function SettingsScreen({
             setCloudIp(value);
             setCloudErrorKey(null);
           }}
-          placeholder={t('cloudServerIpPlaceholder')}
           autoCapitalize="none"
           autoCorrect={false}
           editable={!cloudSaving}
@@ -208,7 +207,6 @@ export default function SettingsScreen({
             setCloudPort(value);
             setCloudErrorKey(null);
           }}
-          placeholder={t('cloudServerPortPlaceholder')}
           keyboardType="number-pad"
           autoCapitalize="none"
           autoCorrect={false}

@@ -218,7 +218,6 @@ export function SettingsScreen({ onBack, isDark, onToggleTheme, onOpenDataManage
             autoComplete="off"
             spellCheck={false}
             autoFocus
-            placeholder={t('cloudServerIpPlaceholder')}
             value={cloudIp}
             onChange={event => {
               setCloudIp(event.target.value);
@@ -235,7 +234,6 @@ export function SettingsScreen({ onBack, isDark, onToggleTheme, onOpenDataManage
             type="text"
             inputMode="numeric"
             autoComplete="off"
-            placeholder={t('cloudServerPortPlaceholder')}
             value={cloudPort}
             onChange={event => {
               setCloudPort(event.target.value);
