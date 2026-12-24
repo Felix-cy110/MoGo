@@ -1,6 +1,12 @@
 import React, { useEffect, useState } from 'react';
 import { ArrowLeft, ChevronRight } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
+import {
+  CLOUD_SERVER_STORAGE_KEY,
+  formatCloudServerEndpoint,
+  parseStoredCloudServer,
+  validateCloudServerDraft,
+} from '@mogo/core-shared';
 import { API_KEY_MASK, createMoGoAgentApi } from '@mogo/mogo-agent-core';
 import { useAgentApiKeySettings } from '@mogo/mogo-agent-react';
 import { AppControls } from '../../components/AppControls';
@@ -15,6 +21,14 @@ const mogoAgentClient = createMoGoAgentApi({ baseUrl: '/api' });
 export function SettingsScreen({ onBack, isDark, onToggleTheme, onOpenDataManagement, onOpenProfile, agentClient = mogoAgentClient }) {
   const { t, i18n } = useTranslation();
   const [noticeKey, setNoticeKey] = useState(null);
+  const [cloudServer, setCloudServer] = useState(() =>
+    parseStoredCloudServer(globalThis.localStorage?.getItem(CLOUD_SERVER_STORAGE_KEY)),
+  );
+  const [cloudEditorOpen, setCloudEditorOpen] = useState(false);
+  const [cloudIp, setCloudIp] = useState('');
+  const [cloudPort, setCloudPort] = useState('');
+  const [cloudErrorKey, setCloudErrorKey] = useState(null);
+  const [cloudSaving, setCloudSaving] = useState(false);
   const apiKeySettings = useAgentApiKeySettings({ api: agentClient });
   const language = i18n.resolvedLanguage || i18n.language;
 
@@ -30,6 +44,64 @@ export function SettingsScreen({ onBack, isDark, onToggleTheme, onOpenDataManage
   const saveApiKey = async event => {
     event.preventDefault();
     if (await apiKeySettings.save()) setNoticeKey('mogoAgentApiKeySaved');
+  };
+
+  const openCloudEditor = () => {
+    setCloudIp(cloudServer?.ip ?? '');
+    setCloudPort(cloudServer?.port ? String(cloudServer.port) : '');
+    setCloudErrorKey(null);
+    setCloudEditorOpen(true);
+  };
+
+  const closeCloudEditor = () => {
+    if (cloudSaving) return;
+    setCloudEditorOpen(false);
+    setCloudErrorKey(null);
+  };
+
+  const saveCloudServerForm = event => {
+    event.preventDefault();
+    const result = validateCloudServerDraft({ ip: cloudIp, port: cloudPort });
+    if (!result.valid) {
+      setCloudErrorKey(result.errorKey);
+      return;
+    }
+    setCloudSaving(true);
+    setCloudErrorKey(null);
+    try {
+      if (result.cleared) {
+        globalThis.localStorage?.removeItem(CLOUD_SERVER_STORAGE_KEY);
+        setCloudServer(null);
+        setNoticeKey('cloudServerCleared');
+      } else {
+        globalThis.localStorage?.setItem(
+          CLOUD_SERVER_STORAGE_KEY,
+          JSON.stringify(result.value),
+        );
+        setCloudServer(result.value);
+        setNoticeKey('cloudServerSaved');
+      }
+      setCloudEditorOpen(false);
+    } catch {
+      setCloudErrorKey('cloudServerSaveFailed');
+    } finally {
+      setCloudSaving(false);
+    }
+  };
+
+  const clearCloudServer = () => {
+    setCloudSaving(true);
+    setCloudErrorKey(null);
+    try {
+      globalThis.localStorage?.removeItem(CLOUD_SERVER_STORAGE_KEY);
+      setCloudServer(null);
+      setCloudEditorOpen(false);
+      setNoticeKey('cloudServerCleared');
+    } catch {
+      setCloudErrorKey('cloudServerSaveFailed');
+    } finally {
+      setCloudSaving(false);
+    }
   };
 
   return (
@@ -73,6 +145,19 @@ export function SettingsScreen({ onBack, isDark, onToggleTheme, onOpenDataManage
               <ChevronRight size={18} aria-hidden="true" />
             </span>
           </button>
+          <button
+            className="settings-link-row"
+            type="button"
+            onClick={openCloudEditor}
+          >
+            <span>{t('cloudServer')}</span>
+            <span className="flex min-w-0 items-center gap-2 text-slate-500 dark:text-slate-400">
+              <span className="truncate text-xs">
+                {cloudServer ? formatCloudServerEndpoint(cloudServer) : t('cloudServerNotConfigured')}
+              </span>
+              <ChevronRight size={18} aria-hidden="true" />
+            </span>
+          </button>
           <button className="settings-link-row" type="button" onClick={onOpenDataManagement}>
             <span>{t('dataManagement')}</span>
             <ChevronRight size={18} aria-hidden="true" />
@@ -112,6 +197,77 @@ export function SettingsScreen({ onBack, isDark, onToggleTheme, onOpenDataManage
             </button>
             <button className="button-primary" type="submit" disabled={apiKeySettings.saving || !apiKeySettings.draft.trim()}>
               {t('mogoAgentApiKeySave')}
+            </button>
+          </div>
+        </form>
+      </FormDialog>
+      <FormDialog
+        open={cloudEditorOpen}
+        title={t('cloudServerDialogTitle')}
+        onClose={closeCloudEditor}
+        busy={cloudSaving}
+      >
+        <form onSubmit={saveCloudServerForm}>
+          <label className="form-label mb-2" htmlFor="cloud-server-ip">
+            {t('cloudServerIp')}
+          </label>
+          <input
+            id="cloud-server-ip"
+            className="field"
+            type="text"
+            autoComplete="off"
+            spellCheck={false}
+            autoFocus
+            placeholder={t('cloudServerIpPlaceholder')}
+            value={cloudIp}
+            onChange={event => {
+              setCloudIp(event.target.value);
+              setCloudErrorKey(null);
+            }}
+            disabled={cloudSaving}
+          />
+          <label className="form-label mb-2 mt-4" htmlFor="cloud-server-port">
+            {t('cloudServerPort')}
+          </label>
+          <input
+            id="cloud-server-port"
+            className="field"
+            type="text"
+            inputMode="numeric"
+            autoComplete="off"
+            placeholder={t('cloudServerPortPlaceholder')}
+            value={cloudPort}
+            onChange={event => {
+              setCloudPort(event.target.value);
+              setCloudErrorKey(null);
+            }}
+            disabled={cloudSaving}
+          />
+          {cloudErrorKey && (
+            <p className="mt-3 text-sm text-red-700 dark:text-red-300" role="alert">
+              {t(cloudErrorKey)}
+            </p>
+          )}
+          <div className="mt-5 flex flex-wrap justify-end gap-2">
+            {cloudServer && (
+              <button
+                className="button-secondary text-red-700 dark:text-red-300"
+                type="button"
+                disabled={cloudSaving}
+                onClick={clearCloudServer}
+              >
+                {t('cloudServerClear')}
+              </button>
+            )}
+            <button className="button-secondary" type="button" disabled={cloudSaving} onClick={closeCloudEditor}>
+              {t('cancel')}
+            </button>
+            <button
+              className="button-primary"
+              type="submit"
+              disabled={cloudSaving || (!cloudServer && !cloudIp.trim() && !cloudPort.trim())}
+            >
+              {t('cloudServerSave')}
             </button>
           </div>
         </form>
