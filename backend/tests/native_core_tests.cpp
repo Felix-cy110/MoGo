@@ -37,9 +37,60 @@ int main() {
             const auto categories = call(core, "finance.getCategories");
             check(categories.size() == 4, "Seed categories");
             std::int64_t other_id = 0;
-            for (const auto& category : categories) if (category.at("code") == "OTHER") other_id = category.at("id");
+            std::int64_t meal_id = 0;
+            std::int64_t snack_id = 0;
+            for (const auto& category : categories) {
+                if (category.at("code") == "OTHER") other_id = category.at("id");
+                if (category.at("code") == "MEAL") meal_id = category.at("id");
+                if (category.at("code") == "SNACK") snack_id = category.at("id");
+            }
             rejects(core, "finance.updateCategory", {{"id", other_id}, {"name", "test"}}, "CATEGORY_PROTECTED");
             rejects(core, "finance.deleteCategory", {{"id", other_id}}, "CATEGORY_PROTECTED");
+            const auto renamed_snack = call(core, "finance.updateCategory", {{"id", snack_id}, {"name", "吃东西"}});
+            check(renamed_snack.at("code") == "SNACK" &&
+                      renamed_snack.at("name") == "吃东西" &&
+                      renamed_snack.at("i18nKey").is_null(),
+                  "Renamed built-in category clears i18nKey");
+            const auto reloaded_categories = call(core, "finance.getCategories");
+            bool found_renamed_snack = false;
+            for (const auto& category : reloaded_categories) {
+                if (category.at("id") == snack_id) {
+                    found_renamed_snack =
+                        category.at("name") == "吃东西" && category.at("i18nKey").is_null();
+                }
+            }
+            check(found_renamed_snack, "Renamed built-in category persists null i18nKey");
+            call(core, "finance.addExpense", {{"date", "2026-11-20"}, {"amountCents", 1200}, {"categoryId", snack_id}});
+            call(core, "finance.addExpense", {{"date", "2026-11-20"}, {"amountCents", 2400}, {"categoryId", meal_id}});
+            const auto renamed_dashboard = call(core, "finance.getDashboard", {{"date", "2026-11-20"}});
+            for (const auto& item : renamed_dashboard.at("expenses")) {
+                if (item.at("categoryId") == snack_id) {
+                    check(item.at("categoryName") == "吃东西" && item.at("categoryI18nKey").is_null(),
+                          "Expense exposes null categoryI18nKey for renamed built-in");
+                } else if (item.at("categoryId") == meal_id) {
+                    check(item.at("categoryI18nKey") == "category.meal",
+                          "Expense exposes categoryI18nKey for untouched built-in");
+                }
+            }
+            for (const auto& item : renamed_dashboard.at("categoryTotals")) {
+                if (item.at("categoryId") == snack_id) {
+                    check(item.at("categoryName") == "吃东西" && item.at("categoryI18nKey").is_null(),
+                          "Dashboard total exposes null categoryI18nKey for renamed built-in");
+                } else if (item.at("categoryId") == meal_id) {
+                    check(item.at("categoryI18nKey") == "category.meal",
+                          "Dashboard total exposes categoryI18nKey for untouched built-in");
+                }
+            }
+            const auto renamed_analytics = call(core, "finance.getAnalytics", {{"startDate", "2026-11-20"}, {"endDate", "2026-11-20"}});
+            for (const auto& item : renamed_analytics.at("categoryTotals")) {
+                if (item.at("categoryId") == snack_id) {
+                    check(item.at("categoryName") == "吃东西" && item.at("categoryI18nKey").is_null(),
+                          "Analytics total exposes null categoryI18nKey for renamed built-in");
+                } else if (item.at("categoryId") == meal_id) {
+                    check(item.at("categoryI18nKey") == "category.meal",
+                          "Analytics total exposes categoryI18nKey for untouched built-in");
+                }
+            }
             custom_id = call(core, "finance.addCategory", {{"name", "咖啡☕"}}).at("id");
             rejects(core, "finance.addCategory", {{"name", "咖啡☕"}}, "CATEGORY_NAME_EXISTS");
             check(call(core, "finance.searchCategories", {{"query", "咖"}}).size() == 1, "Fuzzy search");

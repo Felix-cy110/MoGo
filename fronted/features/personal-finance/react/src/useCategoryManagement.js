@@ -85,11 +85,11 @@ export const useCategoryManagement = ({ api }) => {
     }
   }, [api, form, refresh]);
 
-  const startEditing = useCallback((category) => {
+  const startEditing = useCallback((category, initialName) => {
     if (!checkCategoryMutable(category, 'edit')) return;
     setFeedback(null);
     setEditingCategory(category);
-    setEditForm({ name: category.name });
+    setEditForm({ name: initialName ?? category.name });
   }, [checkCategoryMutable]);
 
   const cancelEditing = useCallback(() => {

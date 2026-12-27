@@ -114,7 +114,7 @@ export default function CategoriesScreen({ api }) {
                       editTrigger.current = editTriggers.current.get(
                         category.id,
                       );
-                      model.startEditing(category);
+                      model.startEditing(category, categoryLabel(category, t));
                     }}
                   />
                   <Action

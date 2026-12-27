@@ -143,7 +143,12 @@ test('keeps translation keys aligned across supported languages', async () => {
 test('resolves category and API error translation keys', async () => {
   const { resolveApiErrorMessageKey, resolveCategoryMessageKey } = await import('../src/index.js');
   assert.equal(resolveCategoryMessageKey({ i18nKey: 'category.meal' }), 'categoryMeal');
+  assert.equal(resolveCategoryMessageKey({ i18nKey: 'category.snack', code: 'SNACK', name: '随心吃' }), 'categorySnack');
+  assert.equal(resolveCategoryMessageKey({ i18nKey: null, code: 'SNACK', name: '吃东西' }), undefined);
+  assert.equal(resolveCategoryMessageKey({ categoryI18nKey: 'category.snack', categoryCode: 'SNACK', categoryName: '随心吃' }), 'categorySnack');
+  assert.equal(resolveCategoryMessageKey({ categoryI18nKey: null, categoryCode: 'SNACK', categoryName: '吃东西' }), undefined);
   assert.equal(resolveCategoryMessageKey({ code: 'OTHER' }), 'categoryOther');
+  assert.equal(resolveCategoryMessageKey({ categoryCode: 'MEAL' }), 'categoryMeal');
   assert.equal(resolveApiErrorMessageKey('NOTE_REQUIRED'), 'noteRequired');
   assert.equal(resolveApiErrorMessageKey('EXPENSE_EDIT_FORBIDDEN'), 'expenseEditForbidden');
   assert.equal(resolveApiErrorMessageKey('UNKNOWN'), 'requestFailed');

@@ -369,6 +369,57 @@ void testExpenseWorkflow() {
     require(dashboard.category_totals.size() == 3, "dashboard must rebuild category totals");
 }
 
+void testRenamedBuiltInCategoryKeepsCustomName() {
+    TemporaryDatabase database;
+    SqliteFinanceRepository repository(database.path());
+    FinanceService service(repository);
+    const std::string date = "2026-11-20";
+    const auto categories = service.getCategories();
+    const Category meal = categoryByCode(categories, "MEAL");
+    const Category snack = categoryByCode(categories, "SNACK");
+
+    const Category renamed = service.updateCategory(snack.id, CategoryInput{.name = "吃东西"});
+    require(renamed.code == "SNACK", "renaming must preserve built-in category code");
+    require(renamed.name == "吃东西", "renaming must store the custom category name");
+    require(!renamed.i18n_key.has_value(), "renaming a built-in category must clear i18n_key");
+
+    service.addExpense(ExpenseInput{.date = date, .amount_cents = 1500, .category_id = renamed.id});
+    service.addExpense(ExpenseInput{.date = date, .amount_cents = 2500, .category_id = meal.id});
+
+    const Dashboard dashboard = service.getDashboard(date);
+    for (const auto& expense : dashboard.expenses) {
+        if (expense.category_id == renamed.id) {
+            require(expense.category_name == "吃东西", "expense must report renamed built-in name");
+            require(!expense.category_i18n_key.has_value(), "expense must clear category_i18n_key");
+        } else if (expense.category_id == meal.id) {
+            require(expense.category_i18n_key == std::optional<std::string>("category.meal"),
+                    "untouched built-in expense must preserve category_i18n_key");
+        }
+    }
+    for (const auto& total : dashboard.category_totals) {
+        if (total.category_id == renamed.id) {
+            require(total.category_name == "吃东西", "dashboard total must report renamed name");
+            require(!total.category_i18n_key.has_value(),
+                    "dashboard total must clear category_i18n_key");
+        } else if (total.category_id == meal.id) {
+            require(total.category_i18n_key == std::optional<std::string>("category.meal"),
+                    "untouched built-in dashboard total must preserve category_i18n_key");
+        }
+    }
+
+    const AnalyticsDashboard analytics = service.getAnalytics(date, date);
+    for (const auto& total : analytics.category_totals) {
+        if (total.category_id == renamed.id) {
+            require(total.category_name == "吃东西", "analytics total must report renamed name");
+            require(!total.category_i18n_key.has_value(),
+                    "analytics total must clear category_i18n_key");
+        } else if (total.category_id == meal.id) {
+            require(total.category_i18n_key == std::optional<std::string>("category.meal"),
+                    "untouched built-in analytics total must preserve category_i18n_key");
+        }
+    }
+}
+
 
 }  // namespace
 
@@ -379,6 +430,7 @@ int main() {
         {"deleted category history", testDeletedCategoryKeepsHistoricalName},
         {"protected Other category", testOtherCategoryIsProtected},
         {"analytics dashboard", testAnalyticsDashboard},
+        {"renamed built-in category", testRenamedBuiltInCategoryKeepsCustomName},
         {"expense workflow", testExpenseWorkflow},
     };
 

@@ -2,7 +2,7 @@ import React from 'react';
 import { formatMoney, formatTime, resolveCategoryMessageKey } from '@mogo/personal-finance-core';
 
 const ExpenseRowContent = ({ t, language, expense }) => {
-  const categoryKey = resolveCategoryMessageKey({ code: expense.categoryCode });
+  const categoryKey = resolveCategoryMessageKey(expense);
   return (
     <>
       <span className="text-slate-600 dark:text-slate-300">{categoryKey ? t(categoryKey) : expense.categoryName}</span>

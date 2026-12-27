@@ -116,7 +116,7 @@ export function CategoryManagementScreen({ onBack, onOpenProfile, onOpenSettings
                   </div>
                   {category.active && (
                     <div className="flex items-center gap-3 text-sm">
-                      <button className="category-action" type="button" onClick={() => management.startEditing(category)}>
+                      <button className="category-action" type="button" onClick={() => management.startEditing(category, displayName)}>
                         {t('editCategory')}
                       </button>
                       <button className="category-action category-action-danger" type="button" onClick={() => handleDelete(category, displayName)}>
