@@ -43,8 +43,9 @@ Expense readExpense(const Statement& statement) {
         .category_id = statement.integer(3),
         .category_code = statement.text(4),
         .category_name = statement.text(5),
-        .note = statement.optionalText(6),
-        .occurred_at = statement.text(7),
+        .category_i18n_key = statement.optionalText(6),
+        .note = statement.optionalText(7),
+        .occurred_at = statement.text(8),
     };
 }
 

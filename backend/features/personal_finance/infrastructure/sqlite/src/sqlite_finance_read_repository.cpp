@@ -39,11 +39,11 @@ ORDER BY expense_date ASC
     }
 
     Statement categories(database_.handle(), R"SQL(
-SELECT c.id, c.code, c.name, COALESCE(SUM(e.amount_cents), 0), COUNT(*)
+SELECT c.id, c.code, c.name, c.i18n_key, COALESCE(SUM(e.amount_cents), 0), COUNT(*)
 FROM expenses e
 JOIN expense_categories c ON c.id = e.category_id
 WHERE e.expense_date BETWEEN ? AND ?
-GROUP BY c.id, c.code, c.name
+GROUP BY c.id, c.code, c.name, c.i18n_key
 ORDER BY SUM(e.amount_cents) DESC, c.id ASC
 )SQL");
     categories.bind(1, start_date);
@@ -53,8 +53,9 @@ ORDER BY SUM(e.amount_cents) DESC, c.id ASC
             .category_id = categories.integer(0),
             .category_code = categories.text(1),
             .category_name = categories.text(2),
-            .amount_cents = categories.integer(3),
-            .expense_count = categories.intValue(4),
+            .category_i18n_key = categories.optionalText(3),
+            .amount_cents = categories.integer(4),
+            .expense_count = categories.intValue(5),
         });
     }
 

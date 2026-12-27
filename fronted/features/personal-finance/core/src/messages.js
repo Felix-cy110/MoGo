@@ -269,8 +269,14 @@ export const apiErrorMessageKeys = Object.freeze({
   EXPENSE_EDIT_FORBIDDEN: 'expenseEditForbidden'
 });
 
-export const resolveCategoryMessageKey = (category) =>
-  categoryMessageKeys[category?.i18nKey] || categoryMessageKeys[`category.${category?.code?.toLowerCase()}`];
+export const resolveCategoryMessageKey = (category) => {
+  if (!category) return undefined;
+  const i18nKey = category.i18nKey !== undefined ? category.i18nKey : category.categoryI18nKey;
+  if (i18nKey === null) return undefined;
+  if (i18nKey !== undefined) return categoryMessageKeys[i18nKey];
+  const code = category.code || category.categoryCode;
+  return categoryMessageKeys[`category.${code?.toLowerCase()}`];
+};
 
 export const resolveApiErrorMessageKey = (code) => apiErrorMessageKeys[code] || 'requestFailed';
 

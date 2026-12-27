@@ -3,6 +3,7 @@
 #include "mogo/personal_finance/domain/expense.hpp"
 
 #include <cstdint>
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -12,6 +13,7 @@ struct CategoryTotal {
     std::int64_t category_id{};
     std::string category_code;
     std::string category_name;
+    std::optional<std::string> category_i18n_key;
     MoneyCents amount_cents{};
     int expense_count{};
 };

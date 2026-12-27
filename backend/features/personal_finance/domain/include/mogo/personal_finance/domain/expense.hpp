@@ -15,6 +15,7 @@ struct Expense {
     std::int64_t category_id{};
     std::string category_code;
     std::string category_name;
+    std::optional<std::string> category_i18n_key;
     std::optional<std::string> note;
     std::string occurred_at;
 

@@ -23,7 +23,7 @@ FROM expense_categories
 )SQL";
 
 inline constexpr std::string_view expenseSelect = R"SQL(
-SELECT e.id, e.expense_date, e.amount_cents, c.id, c.code, c.name, e.note, e.occurred_at
+SELECT e.id, e.expense_date, e.amount_cents, c.id, c.code, c.name, c.i18n_key, e.note, e.occurred_at
 FROM expenses e
 JOIN expense_categories c ON c.id = e.category_id
 )SQL";

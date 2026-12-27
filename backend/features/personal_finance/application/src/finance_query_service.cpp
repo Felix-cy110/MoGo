@@ -24,6 +24,7 @@ Dashboard FinanceQueryService::getDashboard(const std::string& date) {
         category_total.category_id = expense.category_id;
         category_total.category_code = expense.category_code;
         category_total.category_name = expense.category_name;
+        category_total.category_i18n_key = expense.category_i18n_key;
         category_total.amount_cents += expense.amount_cents;
         ++category_total.expense_count;
     }

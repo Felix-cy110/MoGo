@@ -17,7 +17,7 @@ export function CategorySummary({ t, language, categoryTotals = [] }) {
             </thead>
             <tbody>
               {categoryTotals.map((item) => {
-                const categoryKey = resolveCategoryMessageKey({ code: item.categoryCode });
+                const categoryKey = resolveCategoryMessageKey(item);
                 return (
                   <tr className="border-b border-slate-100 dark:border-slate-800" key={item.categoryId}>
                     <td className="py-3">{categoryKey ? t(categoryKey) : item.categoryName}</td>

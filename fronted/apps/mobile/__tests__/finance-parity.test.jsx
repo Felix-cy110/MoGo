@@ -583,3 +583,153 @@ test('finance settings entry returns to the financial page', async () => {
   await act(async () => icon('back').props.onPress());
   expect(tree.root.findAllByType(BudgetOverview)).toHaveLength(1);
 });
+
+test.each(['zh', 'en'])(
+  'renamed built-in category displays custom name across screens while untouched built-in stays localized in %s',
+  async language => {
+    jest.useFakeTimers();
+    let list = [
+      {
+        id: 1,
+        code: 'MEAL',
+        name: '正餐',
+        i18nKey: 'category.meal',
+        active: true,
+        notePolicy: 'OPTIONAL',
+      },
+      {
+        id: 3,
+        code: 'SNACK',
+        name: '随心吃',
+        i18nKey: 'category.snack',
+        active: true,
+        notePolicy: 'OPTIONAL',
+      },
+    ];
+    const categoryApi = {
+      searchCategories: jest.fn(async () => list),
+      updateCategory: jest.fn(async (id, payload) => {
+        const updated = {
+          ...list.find(item => item.id === id),
+          name: payload.name,
+          i18nKey: null,
+        };
+        list = list.map(item => (item.id === id ? updated : item));
+        return updated;
+      }),
+    };
+    await render(<CategoriesScreen api={categoryApi} />, language, 'light');
+    await act(async () => jest.advanceTimersByTimeAsync(300));
+    expect(JSON.stringify(tree.toJSON())).toContain(i18n.t('categorySnack'));
+    expect(JSON.stringify(tree.toJSON())).toContain(i18n.t('categoryMeal'));
+
+    const editButtons = tree.root
+      .findAllByType(Action)
+      .filter(item => item.props.title === i18n.t('editCategory'));
+    await act(async () => editButtons[1].props.onPress());
+    const fields = tree.root
+      .findAllByType(TextInput)
+      .filter(item => item.props.accessibilityLabel === i18n.t('categoryName'));
+    expect(fields[1].props.value).toBe(i18n.t('categorySnack'));
+    await act(async () => fields[1].props.onChangeText('吃东西'));
+    await act(async () => action('saveCategory').props.onPress());
+    expect(categoryApi.updateCategory).toHaveBeenCalledWith(3, {
+      name: '吃东西',
+    });
+    const renderedCategories = JSON.stringify(tree.toJSON());
+    expect(renderedCategories).toContain('吃东西');
+    expect(renderedCategories).not.toContain(i18n.t('categorySnack'));
+    expect(renderedCategories).toContain(i18n.t('categoryMeal'));
+
+    await act(async () => tree.unmount());
+    tree = null;
+    jest.useRealTimers();
+
+    const sharedDashboard = {
+      budgetSet: true,
+      budgetAmountCents: 10000,
+      totalAmountCents: 3000,
+      remainingAmountCents: 7000,
+      usagePercent: 30,
+      expenses: [
+        {
+          id: 1,
+          categoryId: 1,
+          categoryCode: 'MEAL',
+          categoryName: '正餐',
+          categoryI18nKey: 'category.meal',
+          amountCents: 1000,
+          occurredAt: '2026-11-23T12:00:00+08:00',
+        },
+        {
+          id: 2,
+          categoryId: 3,
+          categoryCode: 'SNACK',
+          categoryName: '吃东西',
+          categoryI18nKey: null,
+          amountCents: 2000,
+          occurredAt: '2026-11-23T15:00:00+08:00',
+        },
+      ],
+      categoryTotals: [
+        {
+          categoryId: 3,
+          categoryCode: 'SNACK',
+          categoryName: '吃东西',
+          categoryI18nKey: null,
+          amountCents: 2000,
+          expenseCount: 1,
+        },
+        {
+          categoryId: 1,
+          categoryCode: 'MEAL',
+          categoryName: '正餐',
+          categoryI18nKey: 'category.meal',
+          amountCents: 1000,
+          expenseCount: 1,
+        },
+      ],
+    };
+    await render(
+      <FinanceScreen
+        api={{
+          getCategories: async () => list,
+          getDashboard: async () => sharedDashboard,
+        }}
+        navigate={jest.fn()}
+        date="2026-11-23"
+      />,
+      language,
+      'light',
+    );
+    const renderedFinance = JSON.stringify(tree.toJSON());
+    expect(renderedFinance).toContain('吃东西');
+    expect(renderedFinance).not.toContain(i18n.t('categorySnack'));
+    expect(renderedFinance).toContain(i18n.t('categoryMeal'));
+
+    await act(async () => tree.unmount());
+    tree = null;
+
+    await render(
+      <AnalyticsScreen
+        api={{
+          getAnalytics: async (startDate, endDate) => ({
+            startDate,
+            endDate,
+            earliestExpenseDate: startDate,
+            totalAmountCents: 3000,
+            expenseCount: 2,
+            days: [{ date: endDate, amountCents: 3000, expenseCount: 2 }],
+            categoryTotals: sharedDashboard.categoryTotals,
+          }),
+        }}
+      />,
+      language,
+      'light',
+    );
+    const renderedAnalytics = JSON.stringify(tree.toJSON());
+    expect(renderedAnalytics).toContain('吃东西');
+    expect(renderedAnalytics).not.toContain(i18n.t('categorySnack'));
+    expect(renderedAnalytics).toContain(i18n.t('categoryMeal'));
+  },
+);

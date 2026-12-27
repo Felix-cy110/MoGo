@@ -20,6 +20,7 @@ Json expense(const Expense& value) {
     return {{"id", value.id}, {"expenseDate", value.expense_date},
             {"amountCents", value.amount_cents}, {"categoryId", value.category_id},
             {"categoryCode", value.category_code}, {"categoryName", value.category_name},
+            {"categoryI18nKey", value.category_i18n_key ? Json(*value.category_i18n_key) : Json(nullptr)},
             {"note", value.note ? Json(*value.note) : Json(nullptr)},
             {"occurredAt", value.occurred_at}};
 }
@@ -37,7 +38,9 @@ Json categoryTotals(const std::vector<CategoryTotal>& values) {
     Json totals = Json::array();
     for (const auto& value : values) {
         totals.push_back({{"categoryId", value.category_id}, {"categoryCode", value.category_code},
-                          {"categoryName", value.category_name}, {"amountCents", value.amount_cents},
+                          {"categoryName", value.category_name},
+                          {"categoryI18nKey", value.category_i18n_key ? Json(*value.category_i18n_key) : Json(nullptr)},
+                          {"amountCents", value.amount_cents},
                           {"expenseCount", value.expense_count}});
     }
     return totals;
